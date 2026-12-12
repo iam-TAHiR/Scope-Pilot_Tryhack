@@ -1,0 +1,31 @@
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+backend/scopepilot.db
+
+# Node / Build artifacts
+node_modules/
+dist/
+.netlify/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

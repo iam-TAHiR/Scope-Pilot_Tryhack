@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScopePilot — Project Scope &amp; Feasibility Intelligence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-teal-100 selection:text-teal-900 min-h-screen flex flex-col">
+
+  <!-- Toast Notifications -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- Top SaaS Navigation Header -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+        <!-- Brand Identity -->
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
+            <svg class="w-5 h-5 text-teal-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">ScopePilot</h1>
+              <span id="server-ai-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                Checking API...
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 hidden sm:block">Evaluate client scope, budget realism, and timelines before you commit.</p>
+          </div>
+        </div>
+
+        <!-- Global Workspace Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Demo Sample Selector (Separated from User Projects) -->
+          <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200">
+            <label for="sample-select" class="text-[11px] text-slate-500 px-2 font-semibold hidden md:inline">Demo Sample:</label>
+            <select id="sample-select" onchange="openSamplePreview(this.value)" class="bg-transparent text-xs font-medium text-slate-800 rounded-lg px-2 py-1 focus:outline-none cursor-pointer">
+              <option value="">-- Load Demo Sample --</option>
+              <option value="ecommerce">1. Vague E-Commerce Request (INR)</option>
+              <option value="saas">2. Tight SaaS Investor MVP (USD)</option>
+              <option value="healthy">3. Well-Scoped Clinic Booking (INR)</option>
+            </select>
+          </div>
+
+          <!-- Currency Switcher -->
+          <div class="flex items-center bg-slate-100 rounded-xl p-1 border border-slate-200" role="group" aria-label="Currency Toggle">
+            <button id="btn-inr" onclick="setCurrency('INR')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition bg-teal-600 text-white shadow-xs cursor-pointer">₹ INR</button>
+            <button id="btn-usd" onclick="setCurrency('USD')" class="px-2.5 py-1 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer">$ USD</button>
+          </div>
+
+          <!-- My Projects Drawer Button -->
+          <button onclick="toggleProjectsModal(true)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 border border-slate-300 transition cursor-pointer">
+            <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+            </svg>
+            <span>My Projects</span>
+            <span id="project-count-pill" class="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 font-mono text-[10px]">0</span>
+          </button>
+
+          <!-- Architecture Modal -->
+          <button onclick="toggleGuideModal(true)" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 border border-slate-300 transition cursor-pointer">
+            <span>How It Works</span>
+          </button>
+
+          <!-- Auth Account Button -->
+          <button id="auth-header-btn" onclick="toggleAuthModal(true)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-semibold text-white transition cursor-pointer">
+            <span>Sign In</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Status & Mode Sub-bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-t border-slate-100 text-[11px] text-slate-600">
+        <div class="flex flex-wrap items-center gap-4">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-teal-600"></span>
+            <span><strong class="text-slate-800">Teal:</strong> AI Parsing &amp; Scope Diff</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            <span><strong class="text-slate-800">Amber:</strong> Deterministic Cost &amp; Timeline Math</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+            <span><strong class="text-slate-800">Green:</strong> Human Review &amp; Baseline Sign-off</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="workspace-mode-pill" class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+            Not Signed In
+          </span>
+          <span id="baseline-status-pill" class="font-mono text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+            Draft Evaluation
+          </span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 7-Step Interactive Workflow Stepper -->
+  <nav class="bg-white border-b border-slate-200 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+      <div id="stepper-container" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
+    </div>
+  </nav>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+    <!-- Active Banner (Demo Mode Notice / Backend Error Banner / New Project Bar) -->
+    <div id="context-banner-container" class="no-print"></div>
+
+    <!-- Step Guide Card -->
+    <section id="workflow-explainer-card" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden no-print"></section>
+
+    <!-- Dynamic Step View -->
+    <div id="step-view-container" class="step-fade"></div>
+
+    <!-- Bottom Step Navigation -->
+    <div class="flex items-center justify-between pt-2 pb-8 no-print">
+      <button id="prev-step-btn" onclick="changeStep(-1)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        <span>Previous</span>
+      </button>
+      <div class="text-xs text-slate-500 font-medium hidden sm:block">
+        Step <span id="footer-step-num">1</span> of 7 • Deterministic financial &amp; timeline calculations
+      </div>
+      <button id="next-step-btn" onclick="changeStep(1)" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
+        <span id="next-step-label">Next</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </main>
+
+  <!-- Authentication Modal -->
+  <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">ScopePilot Workspace Account</h2>
+          <p class="text-xs text-slate-300">Save real projects securely with user-isolated database storage</p>
+        </div>
+        <button onclick="toggleAuthModal(false)" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="auth-modal-body" class="p-6 space-y-4 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Saved User Projects Drawer / Modal -->
+  <div id="projects-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">My Saved Projects</h2>
+          <p class="text-xs text-slate-300">User projects are isolated from read-only Demo Samples and persisted in the database.</p>
+        </div>
+        <button onclick="toggleProjectsModal(false)" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="projects-modal-body" class="p-6 overflow-y-auto space-y-4 text-xs flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Architecture & Methodology Modal -->
+  <div id="guide-modal" class="fixed inset-0 z-50 hidden bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200">
+      <div class="sticky top-0 bg-slate-900 text-white px-6 py-4 flex items-center justify-between z-10">
+        <div>
+          <h2 class="text-base font-bold">ScopePilot Architecture: AI Parsing vs. Deterministic Rules</h2>
+          <p class="text-xs text-slate-300">Server-side AI intelligence paired with auditable financial &amp; timeline math</p>
+        </div>
+        <button onclick="toggleGuideModal(false)" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-5 text-xs text-slate-700">
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="p-4 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2">
+            <div class="font-bold text-teal-900 text-sm">Where Server-Side AI Is Used</div>
+            <ul class="space-y-1.5 list-disc pl-4 text-teal-950">
+              <li><strong>Requirement Extraction:</strong> Parses raw client messages into features, deliverables, dependencies, and constraints.</li>
+              <li><strong>Quote Grounding:</strong> Every extracted item cites a verbatim phrase verified against the source message.</li>
+              <li><strong>Conservative Tagging:</strong> Vague terms stay <em>Unclear</em> and omitted essentials stay <em>Missing</em>—never silently marked Confirmed.</li>
+              <li><strong>Scope Change Guardian:</strong> Classifies new client requests as <em>Already Included</em>, <em>Clarification</em>, <em>Additional Scope</em>, or <em>Needs Review</em>.</li>
+            </ul>
+          </div>
+          <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+            <div class="font-bold text-amber-900 text-sm">Where Deterministic Rules Are Used</div>
+            <ul class="space-y-1.5 list-disc pl-4 text-amber-950">
+              <li><strong>Explicit Buffers:</strong> Integration buffer + 15% Testing/QA + Deployment/Handover + 10% Revision buffer + 6%/item ambiguity risk.</li>
+              <li><strong>Illustrative Benchmarks vs. Custom Rate:</strong> Clearly labeled illustrative regional rates, overridable with your actual hourly rate.</li>
+              <li><strong>Timeline Classification:</strong> Evaluates working days at your daily hours + QA/feedback buffer into <em>Realistic</em>, <em>Aggressive</em>, or <em>Unrealistic</em>.</li>
+              <li><strong>Human Approval Gates:</strong> Clarifications, Reality Simulator trade-offs, and Scope Baseline updates always require human confirmation.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
+          <strong>Security Note:</strong> All LLM API keys live exclusively on the FastAPI backend via environment variables. When no server LLM key is configured, ScopePilot transparently runs a clearly labeled deterministic heuristic parser instead of pretending heuristic results are live AI.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/state.js"></script>
+  <script src="./js/render.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

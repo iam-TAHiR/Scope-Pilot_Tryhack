@@ -27,7 +27,7 @@
     }, 3400);
   }
 
-  function handleError(err, fallbackMsg = "Action failed") {
+  function handleError(err, fallbackMsg = "Something went wrong. Please try again.") {
     const msg = err?.message || fallbackMsg;
     S().lastError = msg;
     showToast(msg, "rose");
@@ -53,7 +53,7 @@
       S().benchmarks = benchmarks;
       S().samples = samples;
     } catch (err) {
-      S().lastError = "Unable to connect to ScopePilot backend API. Ensure FastAPI is running.";
+      S().lastError = "Unable to connect to the ScopePilot server. Please verify the service is running.";
     }
 
     const token = API().getToken();
@@ -72,7 +72,7 @@
       }
     }
 
-    // Default initial view: first read-only Demo Sample so visitor immediately sees ScopePilot
+    // Load first example project so new visitors immediately understand how ScopePilot works
     if (S().samples.length > 0) {
       const select = document.getElementById("sample-select");
       if (select) select.value = S().samples[0].sample_key;
@@ -108,7 +108,7 @@
   function requireSignedInForSave() {
     if (!S().user) {
       toggleAuthModal(true);
-      showToast("Please sign in or launch the Demo Sandbox to save projects.", "amber");
+      showToast("Sign in or try the demo workspace to save projects.", "amber");
       return false;
     }
     return true;
@@ -116,27 +116,27 @@
 
   function validateIntakeFields(p) {
     if (!p.title || p.title.trim().length < 2) {
-      throw new Error("Please enter a Project Title (at least 2 characters).");
+      throw new Error("Please enter a Project Name (at least 2 characters).");
     }
     if (!p.client_name || p.client_name.trim().length < 2) {
       throw new Error("Please enter a Client Name (at least 2 characters).");
     }
     if (!p.raw_text || p.raw_text.trim().length < 15) {
-      throw new Error("Please paste the client's raw requirements (at least 15 characters).");
+      throw new Error("Please paste the client's request or notes (at least 15 characters).");
     }
     if (Number(p.offered_budget) < 0 || Number.isNaN(Number(p.offered_budget))) {
-      throw new Error("Offered budget must be 0 or greater.");
+      throw new Error("Client budget must be 0 or greater.");
     }
     if (Number(p.deadline_days) < 1 || Number(p.deadline_days) > 730) {
-      throw new Error("Requested deadline must be between 1 and 730 days.");
+      throw new Error("Target deadline must be between 1 and 730 days.");
     }
   }
 
   // ---------------------------------------------------------------------------
-  // Navigation & Global Actions
+  // Navigation & View Toggles
   // ---------------------------------------------------------------------------
   window.goToStep = function (stepNum) {
-    S().currentStep = Math.min(7, Math.max(1, Number(stepNum)));
+    S().currentStep = Math.min(8, Math.max(1, Number(stepNum)));
     if (S().currentStep === 6) ensureSimDraft();
     R().renderAll();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -146,19 +146,19 @@
     window.goToStep(S().currentStep + delta);
   };
 
-  window.toggleExplainer = function () {
-    S().explainerOpen = !S().explainerOpen;
-    R().renderExplainer();
+  window.toggleAdvancedIntake = function () {
+    S().showAdvancedIntake = !S().showAdvancedIntake;
+    R().renderStepView();
+  };
+
+  window.toggleCostBreakdown = function () {
+    S().showCostBreakdown = !S().showCostBreakdown;
+    R().renderStepView();
   };
 
   window.dismissErrorBanner = function () {
     S().lastError = null;
-    R().renderContextBanner();
-  };
-
-  window.toggleGuideModal = function (show) {
-    const modal = document.getElementById("guide-modal");
-    if (modal) modal.classList.toggle("hidden", !show);
+    R().renderDashboardStrip();
   };
 
   window.openSamplePreview = function (sampleKey) {
@@ -167,7 +167,7 @@
     if (!found) return;
     S().currentStep = 1;
     setActiveProject(JSON.parse(JSON.stringify(found)));
-    showToast(`Loaded read-only demo sample: ${found.title}`, "amber");
+    showToast(`Loaded example: ${found.title}`, "teal");
   };
 
   window.startNewBlankProject = function () {
@@ -176,7 +176,7 @@
     if (select) select.value = "";
     S().currentStep = 1;
     setActiveProject(S().createEmptyDraftProject(curr));
-    showToast("Started a new blank project evaluation.", "teal");
+    showToast("Started a new project.", "teal");
   };
 
   window.cloneActiveSample = async function () {
@@ -189,7 +189,7 @@
       const select = document.getElementById("sample-select");
       if (select) select.value = "";
       setActiveProject(cloned);
-      showToast("Sample cloned into your saved projects!", "emerald");
+      showToast("Saved an editable copy to your projects!", "emerald");
     } catch (err) {
       handleError(err);
     }
@@ -220,11 +220,11 @@
     } else {
       R().renderAll();
     }
-    showToast(`Switched currency benchmark to ${curr}`, "amber");
+    showToast(`Switched currency to ${curr}`, "teal");
   };
 
   // ---------------------------------------------------------------------------
-  // Authentication & Projects Modals
+  // Account & Projects Modals
   // ---------------------------------------------------------------------------
   let authTab = "login";
 
@@ -248,14 +248,13 @@
       body.innerHTML = `
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
           <div class="font-bold text-slate-900 text-sm">${esc(user.name)}</div>
-          <div class="text-slate-600 font-mono">${esc(user.email)}</div>
-          <div class="text-[11px] text-teal-700">${user.is_demo ? "Evaluator Sandbox Account" : "Registered Workspace Account"}</div>
+          <div class="text-slate-600">${esc(user.email)}</div>
         </div>
         <div class="flex justify-between gap-2 pt-2">
-          <button onclick="toggleAuthModal(false); toggleProjectsModal(true);" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold cursor-pointer">
-            View My Projects
+          <button onclick="toggleAuthModal(false); toggleProjectsModal(true);" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">
+            My Projects
           </button>
-          <button onclick="logoutUser()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer">
+          <button onclick="logoutUser()" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer">
             Sign Out
           </button>
         </div>
@@ -264,40 +263,40 @@
     }
 
     body.innerHTML = `
-      <div class="flex rounded-xl bg-slate-100 p-1">
-        <button onclick="switchAuthTab('login')" class="flex-1 py-1.5 rounded-lg font-semibold cursor-pointer ${authTab === "login" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"}">Sign In</button>
-        <button onclick="switchAuthTab('register')" class="flex-1 py-1.5 rounded-lg font-semibold cursor-pointer ${authTab === "register" ? "bg-white text-slate-900 shadow-xs" : "text-slate-600"}">Create Account</button>
+      <div class="flex rounded-lg bg-slate-100 p-1">
+        <button onclick="switchAuthTab('login')" class="flex-1 py-1.5 rounded-md font-semibold cursor-pointer ${authTab === "login" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"}">Sign In</button>
+        <button onclick="switchAuthTab('register')" class="flex-1 py-1.5 rounded-md font-semibold cursor-pointer ${authTab === "register" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"}">Create Account</button>
       </div>
 
       ${authTab === "register" ? `
         <div class="space-y-3">
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Full Name</label>
-            <input id="auth-name" type="text" placeholder="Alex Rivera" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="auth-name" type="text" placeholder="Alex Rivera" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Email</label>
-            <input id="auth-email" type="email" placeholder="alex@studio.dev" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="auth-email" type="email" placeholder="alex@studio.dev" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Password (min 8 chars)</label>
-            <input id="auth-password" type="password" placeholder="••••••••" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <label class="block font-semibold text-slate-700 mb-1">Password (at least 8 characters)</label>
+            <input id="auth-password" type="password" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
           </div>
-          <button onclick="submitRegisterForm()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">
-            Create Workspace Account
+          <button onclick="submitRegisterForm()" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer">
+            Create Account
           </button>
         </div>
       ` : `
         <div class="space-y-3">
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Email</label>
-            <input id="auth-email" type="email" placeholder="alex@studio.dev" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="auth-email" type="email" placeholder="alex@studio.dev" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
           </div>
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Password</label>
-            <input id="auth-password" type="password" placeholder="••••••••" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="auth-password" type="password" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
           </div>
-          <button onclick="submitLoginForm()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">
+          <button onclick="submitLoginForm()" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer">
             Sign In
           </button>
         </div>
@@ -305,10 +304,10 @@
 
       ${S().systemStatus.demo_account_enabled ? `
         <div class="pt-3 border-t border-slate-200 space-y-2">
-          <button onclick="launchDemoAccount()" class="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold cursor-pointer">
-            Launch 1-Click Evaluator Sandbox
+          <button onclick="launchDemoAccount()" class="w-full py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold cursor-pointer">
+            Try Demo Workspace
           </button>
-          <p class="text-[11px] text-slate-500 text-center">Creates an isolated sandbox session for quick evaluation.</p>
+          <p class="text-[11px] text-slate-500 text-center">Start immediately without creating an account.</p>
         </div>
       ` : ""}
     `;
@@ -348,9 +347,9 @@
     try {
       const resp = await API().register({ name, email, password });
       await completeAuth(resp);
-      showToast(`Welcome, ${resp.user.name}! Workspace created.`, "emerald");
+      showToast(`Welcome, ${resp.user.name}!`, "emerald");
     } catch (err) {
-      handleError(err, "Registration failed");
+      handleError(err, "Could not create account");
     }
   };
 
@@ -358,9 +357,9 @@
     try {
       const resp = await API().demoSession();
       await completeAuth(resp);
-      showToast("Signed into Evaluator Sandbox Workspace!", "teal");
+      showToast("Signed in to Demo Workspace", "teal");
     } catch (err) {
-      handleError(err, "Demo login failed");
+      handleError(err, "Could not start demo workspace");
     }
   };
 
@@ -395,10 +394,10 @@
     if (!S().user) {
       body.innerHTML = `
         <div class="p-6 text-center space-y-3">
-          <div class="text-sm font-bold text-slate-900">Sign in to access your saved projects</div>
-          <p class="text-slate-600">Each user's projects are strictly isolated in the database.</p>
-          <button onclick="toggleProjectsModal(false); toggleAuthModal(true);" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold cursor-pointer">
-            Sign In / Launch Demo Sandbox
+          <div class="text-sm font-bold text-slate-900">Sign in to view your saved projects</div>
+          <p class="text-slate-500">Your projects are private and saved to your account.</p>
+          <button onclick="toggleProjectsModal(false); toggleAuthModal(true);" class="px-4 py-2 rounded-lg bg-teal-600 text-white font-semibold cursor-pointer">
+            Sign In or Try Demo
           </button>
         </div>
       `;
@@ -408,15 +407,15 @@
     const list = S().projectsList || [];
     body.innerHTML = `
       <div class="flex items-center justify-between">
-        <span class="text-slate-600">Showing ${list.length} saved project(s) for <strong>${esc(S().user.email)}</strong></span>
-        <button onclick="toggleProjectsModal(false); startNewBlankProject(); goToStep(1);" class="px-3.5 py-1.5 rounded-xl bg-teal-600 text-white font-bold cursor-pointer">
+        <span class="text-slate-600">${list.length} saved project(s)</span>
+        <button onclick="toggleProjectsModal(false); startNewBlankProject(); goToStep(1);" class="px-3.5 py-1.5 rounded-lg bg-teal-600 text-white font-semibold cursor-pointer">
           + New Project
         </button>
       </div>
       ${list.length === 0 ? `
         <div class="p-8 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2">
           <div class="font-bold text-slate-900">No saved projects yet</div>
-          <p class="text-slate-500">Create a new project in Step 1 or clone one of the Demo Samples from the top dropdown.</p>
+          <p class="text-slate-500">Enter a new client request in Step 1 or save a copy of an example project.</p>
         </div>
       ` : `
         <div class="space-y-2.5">
@@ -425,18 +424,15 @@
               <div class="space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
                   <strong class="text-sm text-slate-900">${esc(proj.title)}</strong>
-                  <span class="px-2 py-0.5 rounded font-mono text-[10px] ${proj.baseline_locked ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}">
-                    ${proj.baseline_locked ? "LOCKED" : "DRAFT"}
-                  </span>
-                  <span class="px-2 py-0.5 rounded font-mono text-[10px] bg-amber-50 text-amber-800 border border-amber-200">
-                    Score ${proj.deal_score}/100
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${proj.baseline_locked ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}">
+                    ${proj.baseline_locked ? "Brief Locked" : "Draft"}
                   </span>
                 </div>
-                <div class="text-slate-500">Client: ${esc(proj.client_name)} • ${proj.requirement_count} requirements • ${S().formatMoney(proj.offered_budget, proj.currency)} / ${proj.deadline_days}d</div>
+                <div class="text-slate-500">Client: ${esc(proj.client_name)} • ${proj.requirement_count} items • ${S().formatMoney(proj.offered_budget, proj.currency)} / ${proj.deadline_days}d</div>
               </div>
               <div class="flex items-center gap-2">
-                <button onclick="openSavedProject('${esc(proj.id)}')" class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white font-semibold cursor-pointer">Open</button>
-                <button onclick="deleteSavedProject('${esc(proj.id)}')" class="px-3 py-1.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer">Delete</button>
+                <button onclick="openSavedProject('${esc(proj.id)}')" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-semibold cursor-pointer">Open</button>
+                <button onclick="deleteSavedProject('${esc(proj.id)}')" class="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold cursor-pointer">Delete</button>
               </div>
             </div>
           `).join("")}
@@ -452,7 +448,7 @@
       if (select) select.value = "";
       toggleProjectsModal(false);
       setActiveProject(full);
-      showToast(`Opened project: ${full.title}`, "teal");
+      showToast(`Opened ${full.title}`, "teal");
     } catch (err) {
       handleError(err);
     }
@@ -473,7 +469,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Step 1: Intake & Save/Analyze
+  // Step 1 & 2: Intake & Requirement Analysis
   // ---------------------------------------------------------------------------
   window.updateDraftField = function (field, value) {
     if (!S().activeProject || S().activeProject.is_sample) return;
@@ -510,7 +506,7 @@
       const saved = await upsertProjectRecord();
       await refreshProjectsList();
       setActiveProject(saved);
-      showToast("Project saved to database.", "emerald");
+      showToast("Project draft saved.", "emerald");
     } catch (err) {
       handleError(err);
     } finally {
@@ -529,9 +525,9 @@
       await refreshProjectsList();
       S().currentStep = 2;
       setActiveProject(analyzed);
-      showToast(`Extracted ${analyzed.requirements.length} requirements (${analyzed.extraction_source}).`, "teal");
+      showToast(`Found ${analyzed.requirements.length} project requirements.`, "teal");
     } catch (err) {
-      handleError(err, "Requirement extraction failed");
+      handleError(err, "Could not analyze project requirements");
     } finally {
       S().busy.analyzing = false;
       R().renderStepView();
@@ -547,7 +543,7 @@
       const analyzed = await API().analyzeProject(p.id, { replace_existing: true, prefer_live_ai: true });
       await refreshProjectsList();
       setActiveProject(analyzed);
-      showToast("Requirements re-extracted.", "teal");
+      showToast("Requirements updated.", "teal");
     } catch (err) {
       handleError(err);
     } finally {
@@ -557,7 +553,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Step 3 & 4: Requirements & Rates
+  // Step 3 & 5: Requirements & Hourly Rate
   // ---------------------------------------------------------------------------
   window.cycleRequirementStatus = async function (reqId) {
     const p = S().activeProject;
@@ -569,7 +565,7 @@
     try {
       const updated = await API().updateRequirement(p.id, reqId, { status: nextStatus });
       setActiveProject(updated);
-      showToast(`Updated "${req.title}" to ${nextStatus.toUpperCase()}`, "emerald");
+      showToast(`Marked "${req.title}" as ${nextStatus}`, "emerald");
     } catch (err) {
       handleError(err);
     }
@@ -609,7 +605,7 @@
     try {
       const updated = await API().deleteRequirement(p.id, reqId);
       setActiveProject(updated);
-      showToast("Requirement removed.", "slate");
+      showToast("Item removed.", "slate");
     } catch (err) {
       handleError(err);
     }
@@ -624,13 +620,13 @@
     const status = document.getElementById("new-req-status")?.value || "confirmed";
 
     if (title.length < 2) {
-      showToast("Enter a requirement title (at least 2 characters).", "rose");
+      showToast("Enter a feature or deliverable name.", "rose");
       return;
     }
     try {
       const updated = await API().addRequirement(p.id, {
         title,
-        dependency_note: dep || "Manually added during scope review",
+        dependency_note: dep || "Added during scope review",
         base_hours: hours,
         dep_buffer: 2,
         status,
@@ -649,7 +645,7 @@
     try {
       const updated = await API().updateProject(p.id, { experience_tier: tier });
       setActiveProject(updated);
-      showToast(`Experience tier updated to ${tier}.`, "teal");
+      showToast("Rate level updated.", "teal");
     } catch (err) {
       handleError(err);
     }
@@ -660,7 +656,7 @@
     if (!p?.id || p.is_sample) return;
     const raw = Number(document.getElementById("custom-rate-input")?.value || 0);
     if (raw <= 0) {
-      showToast("Enter a positive hourly rate.", "rose");
+      showToast("Enter a valid hourly rate above 0.", "rose");
       return;
     }
     try {
@@ -678,14 +674,14 @@
     try {
       const updated = await API().simulateProject(p.id, { clear_custom_rate: true, persist: true });
       setActiveProject(updated.project);
-      showToast("Reset to reference benchmark rate.", "slate");
+      showToast("Reset to standard rate.", "slate");
     } catch (err) {
       handleError(err);
     }
   };
 
   // ---------------------------------------------------------------------------
-  // Step 5: Clarification Answers
+  // Step 4: Client Clarification Answers
   // ---------------------------------------------------------------------------
   window.submitClarificationAnswer = async function (reqId) {
     const p = S().activeProject;
@@ -706,7 +702,7 @@
         include_in_scope: true,
       });
       setActiveProject(updated);
-      showToast("Client answer recorded and scope updated!", "emerald");
+      showToast("Client answer saved!", "emerald");
     } catch (err) {
       handleError(err);
     }
@@ -736,7 +732,7 @@
     S().simDraft = null;
     ensureSimDraft();
     R().renderStepView();
-    showToast("Simulator reset to saved project settings.", "slate");
+    showToast("Simulator reset.", "slate");
   };
 
   window.applyAlternative = function (altKey) {
@@ -749,7 +745,7 @@
     if (alt.suggested_budget !== undefined) sim.offered_budget = Math.round(alt.suggested_budget);
     if (alt.suggested_deadline_days !== undefined) sim.deadline_days = Math.round(alt.suggested_deadline_days);
     R().renderStepView();
-    showToast(`Previewing ${alt.title}. Click "Save Simulation to Project" to persist.`, "teal");
+    showToast("Previewing option. Click 'Save Changes to Project' to keep it.", "teal");
   };
 
   window.persistSimulation = async function () {
@@ -769,7 +765,7 @@
       });
       await refreshProjectsList();
       setActiveProject(res.project);
-      showToast("Simulation trade-offs saved to project!", "emerald");
+      showToast("Project changes saved!", "emerald");
     } catch (err) {
       handleError(err);
     } finally {
@@ -779,7 +775,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Step 7: Editable Brief, Exports, Baseline Lock & Scope Change Guardian
+  // Step 7 & 8: Project Brief, Exports, Lock & Scope Monitor
   // ---------------------------------------------------------------------------
   function collectBriefEdits() {
     const splitLines = (id) =>
@@ -806,7 +802,7 @@
     try {
       const updated = await API().updateBrief(p.id, collectBriefEdits());
       setActiveProject(updated);
-      showToast("Project brief edits saved.", "emerald");
+      showToast("Project brief saved.", "emerald");
     } catch (err) {
       handleError(err);
     }
@@ -830,10 +826,10 @@
     return [
       `# Project Scope Brief: ${p.title}`,
       `**Client:** ${p.client_name}`,
-      `**Cost Range:** ${S().formatMoney(f.cost.min, f.currency)} – ${S().formatMoney(f.cost.max, f.currency)}`,
-      `**Timeline:** ~${f.timeline.realistic_calendar_days} calendar days`,
+      `**Estimated Cost:** ${S().formatMoney(f.cost.min, f.currency)} – ${S().formatMoney(f.cost.max, f.currency)}`,
+      `**Estimated Timeline:** ~${f.timeline.realistic_calendar_days} calendar days`,
       "",
-      "## Confirmed Deliverables",
+      "## Included Deliverables",
       ...confirmed.map((r) => `- [x] **${r.title}** — ${r.dependency_note}`),
       "",
       "## Exclusions",
@@ -848,9 +844,9 @@
         const data = await API().exportBrief(p.id);
         triggerDownload(data.filename, data.markdown, "text/markdown;charset=utf-8");
       } else {
-        triggerDownload("scopepilot-sample-brief.md", buildLocalSampleMarkdown(p), "text/markdown;charset=utf-8");
+        triggerDownload("scopepilot-brief.md", buildLocalSampleMarkdown(p), "text/markdown;charset=utf-8");
       }
-      showToast("Downloaded Markdown brief (.md).", "teal");
+      showToast("Downloaded brief (.md).", "teal");
     } catch (err) {
       handleError(err);
     }
@@ -860,7 +856,7 @@
     const p = S().activeProject;
     try {
       const md = p?.id && !p.is_sample ? (await API().exportBrief(p.id)).markdown : buildLocalSampleMarkdown(p);
-      await copyString(md, "Markdown brief copied to clipboard!");
+      await copyString(md, "Project brief copied!");
     } catch (err) {
       handleError(err);
     }
@@ -870,8 +866,8 @@
     const p = S().activeProject;
     try {
       const payload = p?.id && !p.is_sample ? (await API().exportBrief(p.id)).json_brief : p;
-      triggerDownload(`scopepilot-brief-${(p.id || "sample").slice(0, 8)}.json`, JSON.stringify(payload, null, 2), "application/json");
-      showToast("Downloaded JSON brief.", "teal");
+      triggerDownload(`scopepilot-brief-${(p.id || "example").slice(0, 8)}.json`, JSON.stringify(payload, null, 2), "application/json");
+      showToast("Exported JSON brief.", "teal");
     } catch (err) {
       handleError(err);
     }
@@ -881,12 +877,11 @@
     const p = S().activeProject;
     if (!p?.id || p.is_sample) return;
     try {
-      // Save latest brief edits before locking
       await API().updateBrief(p.id, collectBriefEdits());
-      const locked = await API().lockBaseline(p.id, "Approved via ScopePilot Brief");
+      const locked = await API().lockBaseline(p.id, "Approved Project Brief");
       await refreshProjectsList();
       setActiveProject(locked);
-      showToast("Scope Baseline locked! Scope Change Guardian is now active.", "emerald");
+      showToast("Final brief locked! You can now monitor new scope requests.", "emerald");
     } catch (err) {
       handleError(err);
     }
@@ -897,7 +892,7 @@
     if (!p?.id || p.is_sample) return;
     const msg = (document.getElementById("creep-input")?.value || S().scopeCreepInput || "").trim();
     if (msg.length < 5) {
-      showToast("Enter a client message (at least 5 characters) to compare.", "rose");
+      showToast("Enter the client's message (at least 5 characters).", "rose");
       return;
     }
     S().scopeCreepInput = msg;
@@ -906,7 +901,7 @@
     try {
       const updated = await API().checkScopeChange(p.id, msg);
       setActiveProject(updated);
-      showToast("Scope change evaluated against locked baseline.", "teal");
+      showToast("Request checked against your locked brief.", "teal");
     } catch (err) {
       handleError(err);
     } finally {
@@ -924,8 +919,8 @@
       setActiveProject(updated);
       showToast(
         decision === "approved"
-          ? "Change request approved & new baseline version locked!"
-          : `Change request marked ${decision}. Baseline unchanged.`,
+          ? "Approved and added to your locked brief!"
+          : `Request marked ${decision}. Brief unchanged.`,
         decision === "approved" ? "emerald" : "slate"
       );
     } catch (err) {
@@ -937,7 +932,7 @@
     const p = S().activeProject;
     const record = (p?.scope_changes || []).find((c) => c.id === changeId);
     if (!record?.suggested_reply) return;
-    await copyString(record.suggested_reply, "Suggested reply copied!");
+    await copyString(record.suggested_reply, "Reply copied!");
   };
 
   async function copyString(text, successMsg) {
@@ -956,7 +951,7 @@
       }
       showToast(successMsg, "teal");
     } catch (err) {
-      showToast("Could not copy automatically—please copy manually.", "rose");
+      showToast("Could not copy automatically—please select and copy manually.", "rose");
     }
   }
 

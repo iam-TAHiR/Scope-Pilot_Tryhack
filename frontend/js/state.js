@@ -1,133 +1,43 @@
 /**
- * ScopePilot Client State, Safe Escaping, Step Metadata, and Deterministic Simulator Mirror
+ * ScopePilot Client State, Safe Escaping, Step Metadata, and Local Calculation Mirror
  */
 (function () {
   const STEPS_META = [
-    {
-      num: 1,
-      shortTitle: "Client Intake",
-      title: "Step 1: Client Request Intake & Context",
-      engine: "INPUT + VALIDATION",
-      engineColor: "slate",
-      purpose: "Capture unstructured client requirements alongside budget, currency, requested deadline, daily availability, and project context.",
-      aiVsRule: "Structured validation ensures clean project inputs before AI analysis begins.",
-      workflow: [
-        "Fill in project title, client name, context, and paste the raw client message.",
-        "Set offered budget, currency, requested deadline, and your daily working hours.",
-        "Click 'Save & Analyze Requirements' to persist the project and run extraction.",
-      ],
-    },
-    {
-      num: 2,
-      shortTitle: "Requirement Intel",
-      title: "Step 2: Quote-Grounded Requirement Extraction",
-      engine: "AI / PARSER LAYER",
-      engineColor: "teal",
-      purpose: "Extract discrete features, deliverables, dependencies, and constraints while anchoring each item to exact client quotes.",
-      aiVsRule: "Server-side AI (or explicit Heuristic Fallback if unconfigured) parses text; quote verification checks verbatim grounding.",
-      workflow: [
-        "Inspect extracted deliverables alongside the original client message.",
-        "Check quote verification badges to confirm no features were hallucinated.",
-        "Review surfaced technical dependencies and missing essentials.",
-      ],
-    },
-    {
-      num: 3,
-      shortTitle: "Classification",
-      title: "Step 3: Confirmed / Unclear / Missing Review",
-      engine: "HUMAN REVIEW",
-      engineColor: "teal",
-      purpose: "Never let vague assumptions turn into confirmed scope. Review and refine statuses and effort estimates manually.",
-      aiVsRule: "Conservative rules keep vague/missing items unconfirmed until you explicitly verify or clarify them.",
-      workflow: [
-        "Toggle status pills (Confirmed / Unclear / Missing) to reflect true clarity.",
-        "Adjust base dev hours or integration buffers, or add missed requirements.",
-        "Every edit persists directly to your project database.",
-      ],
-    },
-    {
-      num: 4,
-      shortTitle: "Feasibility",
-      title: "Step 4: Financial & Timeline Feasibility Engine",
-      engine: "DETERMINISTIC MATH",
-      engineColor: "amber",
-      purpose: "Evaluate effort with explicit integration, QA, deployment, and revision buffers against budget and deadline realism.",
-      aiVsRule: "100% deterministic formulas with visible assumptions—distinguishing illustrative reference rates from custom rates.",
-      workflow: [
-        "Audit every hour buffer (Dev + Integration + 15% QA + Deployment + 10% Revisions).",
-        "Compare offered budget against the illustrative cost range.",
-        "Review timeline classification (Realistic, Aggressive, or Unrealistic) and why.",
-      ],
-    },
-    {
-      num: 5,
-      shortTitle: "Clarifications",
-      title: "Step 5: Prioritized Clarification Engine",
-      engine: "QUESTIONS + ANSWERS",
-      engineColor: "teal",
-      purpose: "Turn Unclear and Missing items into prioritized client questions, record client answers, and update scope.",
-      aiVsRule: "User-entered client replies explicitly promote requirements and recalculate risk buffers.",
-      workflow: [
-        "Copy the ready-to-send clarification message for WhatsApp or email.",
-        "Enter the client's actual reply next to each unresolved question.",
-        "Click 'Save Answer & Update Scope' to promote resolved items to Confirmed.",
-      ],
-    },
-    {
-      num: 6,
-      shortTitle: "Reality Simulator",
-      title: "Step 6: Project Reality & Trade-Off Simulator",
-      engine: "DETERMINISTIC SANDBOX",
-      engineColor: "amber",
-      purpose: "Adjust features, budget, deadline, and daily hours to see immediate impact and compare achievable alternatives.",
-      aiVsRule: "Instant deterministic recalculation with one-click MVP alternatives and persisted saving.",
-      workflow: [
-        "Adjust budget, deadline, daily working hours, or toggle individual deliverables.",
-        "Compare the 3 calculated achievable alternatives (Phase 1 MVP, Renegotiate, Confirmed Only).",
-        "Click 'Save Simulation Changes' to persist your chosen trade-offs.",
-      ],
-    },
-    {
-      num: 7,
-      shortTitle: "Brief & Guardian",
-      title: "Step 7: Editable Brief & Scope Change Guardian",
-      engine: "APPROVAL + DIFF",
-      engineColor: "emerald",
-      purpose: "Edit and export a formal project brief, lock an approved baseline, and evaluate mid-project requests with human approval.",
-      aiVsRule: "Human sign-off is required before locking a baseline or approving any scope change.",
-      workflow: [
-        "Edit summary, exclusions, responsibilities, and acceptance criteria, then export (.md / .json / PDF).",
-        "Click 'Lock & Approve Scope Baseline' to freeze v1 deliverables.",
-        "Paste new client requests into Scope Change Guardian and approve, defer, or reject.",
-      ],
-    },
+    { num: 1, shortTitle: "Project Details", subtitle: "Enter your client's request, budget, and target deadline." },
+    { num: 2, shortTitle: "Requirements", subtitle: "Review the deliverables, constraints, and client quotes found in the request." },
+    { num: 3, shortTitle: "Review Gaps", subtitle: "Check what is confirmed, unclear, or missing before you quote." },
+    { num: 4, shortTitle: "Clarify", subtitle: "Send clear questions to your client and save their answers." },
+    { num: 5, shortTitle: "Budget & Time", subtitle: "See whether the client's budget and deadline cover the real effort." },
+    { num: 6, shortTitle: "Simulator", subtitle: "Adjust scope, budget, deadline, or daily hours to find a realistic plan." },
+    { num: 7, shortTitle: "Project Brief", subtitle: "Edit, export, and lock your final agreement with the client." },
+    { num: 8, shortTitle: "Scope Monitor", subtitle: "Check new client requests against your locked brief before saying yes." },
   ];
 
   const DEFAULT_BENCHMARKS = {
     INR: {
       symbol: "₹",
       code: "INR",
-      region: "India (Freelance & Boutique Agency Reference)",
-      source: "ScopePilot Illustrative Reference Rates (INR)",
+      region: "India Reference Rates",
+      source: "Standard Reference Rates",
       updated: "2026-11-15",
-      note: "Illustrative reference rates for estimation. Override with your actual hourly rate at any time.",
+      note: "Reference rates are starting estimates. You can enter your own hourly rate anytime.",
       tiers: {
-        junior: { label: "Junior Developer (1–2 yrs)", rate: 900, speed_factor: 1.25, default_daily_hours: 6.0 },
-        mid: { label: "Mid-Level Full-Stack (3–5 yrs)", rate: 1600, speed_factor: 1.0, default_daily_hours: 6.5 },
-        senior: { label: "Senior / Lead Architect (6+ yrs)", rate: 2800, speed_factor: 0.82, default_daily_hours: 6.5 },
+        junior: { label: "Junior (1–2 yrs)", rate: 900, speed_factor: 1.25, default_daily_hours: 6.0 },
+        mid: { label: "Mid-Level (3–5 yrs)", rate: 1600, speed_factor: 1.0, default_daily_hours: 6.5 },
+        senior: { label: "Senior (6+ yrs)", rate: 2800, speed_factor: 0.82, default_daily_hours: 6.5 },
       },
     },
     USD: {
       symbol: "$",
       code: "USD",
-      region: "Global / North America & EU Remote Reference",
-      source: "ScopePilot Illustrative Reference Rates (USD)",
+      region: "Global Remote Reference Rates",
+      source: "Standard Reference Rates",
       updated: "2026-11-15",
-      note: "Illustrative reference rates for estimation. Override with your actual hourly rate at any time.",
+      note: "Reference rates are starting estimates. You can enter your own hourly rate anytime.",
       tiers: {
-        junior: { label: "Junior Developer (1–2 yrs)", rate: 30, speed_factor: 1.25, default_daily_hours: 6.0 },
-        mid: { label: "Mid-Level Full-Stack (3–5 yrs)", rate: 60, speed_factor: 1.0, default_daily_hours: 6.5 },
-        senior: { label: "Senior / Lead Architect (6+ yrs)", rate: 105, speed_factor: 0.82, default_daily_hours: 6.5 },
+        junior: { label: "Junior (1–2 yrs)", rate: 30, speed_factor: 1.25, default_daily_hours: 6.0 },
+        mid: { label: "Mid-Level (3–5 yrs)", rate: 60, speed_factor: 1.0, default_daily_hours: 6.5 },
+        senior: { label: "Senior (6+ yrs)", rate: 105, speed_factor: 0.82, default_daily_hours: 6.5 },
       },
     },
   };
@@ -212,24 +122,24 @@
 
     let budget_status;
     if (activeCount === 0) {
-      budget_status = { label: "No Deliverables Selected", tone: "amber", desc: "Enable at least one deliverable to evaluate budget." };
+      budget_status = { label: "No Deliverables Selected", tone: "amber", desc: "Select at least one deliverable to estimate cost." };
     } else if (budgetRatio < 0.75) {
       budget_status = {
-        label: "Severe Under-Budget Risk",
+        label: "Under Budget",
         tone: "rose",
-        desc: `Offered budget is ${Math.round((1 - budgetRatio) * 100)}% below minimum illustrative estimate (${formatMoney(minCost, curr)}).`,
+        desc: `Offered budget is ${Math.round((1 - budgetRatio) * 100)}% below the minimum estimate (${formatMoney(minCost, curr)}).`,
       };
     } else if (budgetRatio < 1.0) {
       budget_status = {
-        label: "Tight Budget Margin",
+        label: "Tight Budget",
         tone: "amber",
-        desc: "Slightly below minimum estimate; requires strict v1 scope boundaries.",
+        desc: "Slightly below the estimated minimum; keep scope tightly bounded.",
       };
     } else {
       budget_status = {
-        label: "Healthy Budget",
+        label: "Realistic Budget",
         tone: "emerald",
-        desc: "Offered budget falls within or above the illustrative cost range.",
+        desc: "Client's budget fits within the estimated cost range.",
       };
     }
 
@@ -240,13 +150,13 @@
     } else if (timelineRatio < 0.72) {
       classification = "Unrealistic";
       tone = "rose";
-      reason = `Needs ~${realisticCalendarDays} calendar days (${devWorkingDays} dev + ${feedbackQaDays} QA/feedback days at ${dailyHours}h/day) vs. ${deadlineDays} days requested.`;
+      reason = `Needs about ${realisticCalendarDays} calendar days (${devWorkingDays} build days + ${feedbackQaDays} testing/review days at ${dailyHours}h/day) vs. ${deadlineDays} days requested.`;
     } else if (timelineRatio < 0.95) {
       classification = "Aggressive";
       tone = "amber";
-      reason = `Tight margin: requires ~${realisticCalendarDays} calendar days vs. ${deadlineDays} days requested.`;
+      reason = `Very tight: needs about ${realisticCalendarDays} calendar days vs. ${deadlineDays} days requested, leaving little room for delays.`;
     } else {
-      reason = `${deadlineDays} requested days cover ~${realisticCalendarDays} calendar days (${devWorkingDays} dev + ${feedbackQaDays} QA/feedback days at ${dailyHours}h/day).`;
+      reason = `${deadlineDays} days comfortably covers about ${realisticCalendarDays} calendar days (${devWorkingDays} build days + ${feedbackQaDays} testing/review days).`;
     }
 
     const dealScore = activeCount > 0
@@ -258,7 +168,7 @@
       currency_symbol: bench.symbol,
       benchmark: {
         region: bench.region,
-        source: customRate && Number(customRate) > 0 ? "Custom Hourly Rate Override" : bench.source,
+        source: customRate && Number(customRate) > 0 ? "Your Custom Rate" : bench.source,
         benchmark_kind: customRate && Number(customRate) > 0 ? "custom_override" : "illustrative_reference",
         updated: bench.updated,
         note: bench.note,
@@ -274,7 +184,7 @@
         revision_buffer_pct: 10,
         deployment_handover_hours: deployHandover,
         ambiguity_pct_per_unconfirmed: 6,
-        workweek_ratio: "5 working days per 7 calendar days",
+        workweek_ratio: "5 working days per week",
       },
       counts: {
         total: reqs.length,
@@ -314,6 +224,86 @@
     };
   }
 
+  function getProjectDashboardSummary(project, feasibility) {
+    const reqs = project.requirements || [];
+    const unresolvedCount = reqs.filter((r) => r.status !== "confirmed").length;
+    const pendingChanges = (project.scope_changes || []).filter((c) => c.approval_status === "pending").length;
+
+    if (project.is_sample) {
+      return {
+        statusLabel: "Example Project",
+        statusTone: "amber",
+        pendingLabel: `${unresolvedCount} item(s) need clarification`,
+        nextText: "Explore the steps or save an editable copy to your workspace.",
+        nextStep: 2,
+        nextBtnLabel: "View Extracted Requirements",
+      };
+    }
+
+    if (!project.id || reqs.length === 0) {
+      return {
+        statusLabel: project.id ? "Saved Draft" : "New Project",
+        statusTone: "slate",
+        pendingLabel: "Requirements not analyzed yet",
+        nextText: "Enter the client's message, budget, and deadline, then run requirement analysis.",
+        nextStep: 1,
+        nextBtnLabel: "Enter Project Details",
+      };
+    }
+
+    if (project.baseline_locked) {
+      if (pendingChanges > 0) {
+        return {
+          statusLabel: "Brief Locked",
+          statusTone: "emerald",
+          pendingLabel: `${pendingChanges} new client request(s) waiting for your decision`,
+          nextText: "Review pending scope change requests and decide whether to approve, defer, or reject.",
+          nextStep: 8,
+          nextBtnLabel: "Review Scope Requests",
+        };
+      }
+      return {
+        statusLabel: "Brief Locked",
+        statusTone: "emerald",
+        pendingLabel: "All baseline deliverables locked",
+        nextText: "Paste any new client messages in Scope Monitor to check if they add extra work.",
+        nextStep: 8,
+        nextBtnLabel: "Monitor Scope Changes",
+      };
+    }
+
+    if (unresolvedCount > 0) {
+      return {
+        statusLabel: "Needs Clarification",
+        statusTone: "amber",
+        pendingLabel: `${unresolvedCount} unclear or missing item(s)`,
+        nextText: "Send clarification questions to your client or resolve the gaps before locking your brief.",
+        nextStep: 4,
+        nextBtnLabel: "Ask Client Questions",
+      };
+    }
+
+    if (feasibility.budget_status.tone === "rose" || feasibility.timeline.tone === "rose") {
+      return {
+        statusLabel: "Budget / Timeline Risk",
+        statusTone: "rose",
+        pendingLabel: "Budget or deadline does not match estimated effort",
+        nextText: "Use the Simulator to adjust scope, budget, or timeline before locking your brief.",
+        nextStep: 6,
+        nextBtnLabel: "Open Simulator",
+      };
+    }
+
+    return {
+      statusLabel: "Ready for Brief",
+      statusTone: "teal",
+      pendingLabel: "All requirements confirmed",
+      nextText: "Review, export, and lock your final Project Brief.",
+      nextStep: 7,
+      nextBtnLabel: "Finalize Project Brief",
+    };
+  }
+
   function createEmptyDraftProject(currency = "INR") {
     return {
       id: null,
@@ -331,28 +321,28 @@
       custom_hourly_rate: null,
       constraints: [],
       exclusions: [
-        "Custom native iOS/Android mobile apps unless explicitly listed in Confirmed Deliverables",
-        "Commercial copywriting, brand logo design, or stock/product photography",
-        "Third-party SaaS, API messaging, and cloud hosting fees (billed directly to client)",
-        "Post-launch feature additions beyond 2 consolidated rounds of minor UI revisions",
+        "Custom native iOS/Android mobile apps unless listed in Confirmed Deliverables",
+        "Copywriting, logo design, or commercial product photography",
+        "Third-party SaaS, messaging, and cloud hosting fees (paid directly by client)",
+        "Feature additions beyond 2 rounds of minor revisions",
       ],
       brief_summary: "",
       responsibilities: {
         client: [
-          "Provide brand assets, domain access, and third-party API accounts/keys on time",
-          "Review staging builds and submit consolidated feedback within 48 hours",
+          "Provide brand assets, domain access, and third-party accounts on time",
+          "Review staging builds and share consolidated feedback within 48 hours",
         ],
         developer: [
-          "Deliver all confirmed v1 requirements with responsive layout and baseline QA",
-          "Provide deployment handover notes and source repository access upon milestone completion",
+          "Deliver all confirmed deliverables with responsive layout and testing",
+          "Share deployment notes and source code access upon completion",
         ],
       },
       acceptance_criteria: [
-        "All Confirmed v1 deliverables function end-to-end on agreed desktop and mobile viewports",
-        "Critical payment/auth flows pass staging verification before production release",
-        "Up to 2 consolidated rounds of minor UI/copy revisions included within agreed scope",
+        "All confirmed deliverables work end-to-end on desktop and mobile browsers",
+        "Core checkout or login flows pass staging checks before launch",
+        "Includes up to 2 consolidated rounds of minor UI or text revisions",
       ],
-      extraction_source: "Not Yet Analyzed",
+      extraction_source: "",
       extraction_notes: "",
       baseline_locked: false,
       requirements: [],
@@ -367,11 +357,13 @@
     esc,
     formatMoney,
     computeLocalFeasibility,
+    getProjectDashboardSummary,
     createEmptyDraftProject,
     currentStep: 1,
-    explainerOpen: true,
+    showAdvancedIntake: false,
+    showCostBreakdown: false,
     user: null,
-    systemStatus: { llm_configured: false, llm_provider: "checking", demo_account_enabled: true },
+    systemStatus: { llm_configured: false, demo_account_enabled: true },
     benchmarks: DEFAULT_BENCHMARKS,
     samples: [],
     projectsList: [],

@@ -199,6 +199,15 @@
   };
 
   window.changeStep = function (delta) {
+    if (delta > 0 && S().currentStep === 8) {
+      const p = S().activeProject;
+      if (p?.is_sample) {
+        window.cloneActiveSample();
+      } else if (!p?.baseline_locked) {
+        window.goToStep(7);
+      }
+      return;
+    }
     window.goToStep(S().currentStep + delta);
   };
 

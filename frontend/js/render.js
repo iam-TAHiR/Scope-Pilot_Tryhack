@@ -241,19 +241,39 @@
 
   function renderFooterNav() {
     const state = S();
+    const p = state.activeProject || {};
     const prevBtn = document.getElementById("prev-step-btn");
     const nextBtn = document.getElementById("next-step-btn");
     const nextLabel = document.getElementById("next-step-label");
+    const completeBadge = document.getElementById("footer-complete-badge");
     const stepNumEl = document.getElementById("footer-step-num");
     if (!prevBtn || !nextBtn) return;
 
     prevBtn.disabled = state.currentStep === 1;
-    nextBtn.disabled = state.currentStep === 8;
     if (stepNumEl) stepNumEl.textContent = String(state.currentStep);
+
+    const onFinalStepLocked = state.currentStep === 8 && Boolean(p.baseline_locked) && !p.is_sample;
+    nextBtn.classList.toggle("hidden", onFinalStepLocked);
+    nextBtn.classList.toggle("inline-flex", !onFinalStepLocked);
+
+    if (completeBadge) {
+      completeBadge.classList.toggle("hidden", !onFinalStepLocked);
+      completeBadge.classList.toggle("inline-flex", onFinalStepLocked);
+      const latestBaseline = p.baselines?.length ? p.baselines[p.baselines.length - 1] : null;
+      completeBadge.textContent = latestBaseline
+        ? `✓ Baseline v${latestBaseline.version} Protected`
+        : "✓ Scope Protected";
+    }
+
+    if (onFinalStepLocked) return;
+
+    nextBtn.disabled = false;
     if (nextLabel) {
-      nextLabel.textContent = state.currentStep < 8
-        ? `Next: ${state.STEPS_META[state.currentStep].shortTitle}`
-        : "Complete";
+      if (state.currentStep < 8) {
+        nextLabel.textContent = `Next: ${state.STEPS_META[state.currentStep].shortTitle}`;
+      } else {
+        nextLabel.textContent = p.is_sample ? "Save a Copy to Edit" : "Lock Brief in Step 7";
+      }
     }
   }
 

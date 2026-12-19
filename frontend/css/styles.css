@@ -1,4 +1,30 @@
 /* ScopePilot SaaS Stylesheet */
+:root {
+  --sp-bg: #f8fafc;
+  --sp-surface: #ffffff;
+  --sp-surface-muted: #f1f5f9;
+  --sp-border: #e2e8f0;
+  --sp-border-strong: #cbd5e1;
+  --sp-navy: #0f172a;
+  --sp-navy-soft: #334155;
+  --sp-muted: #64748b;
+  --sp-teal: #0d9488;
+  --sp-teal-hover: #0f766e;
+  --sp-teal-soft: #f0fdfa;
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--sp-bg);
+  color: var(--sp-navy);
+  overflow-x: hidden;
+}
+
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -14,14 +40,55 @@
   background: #94a3b8;
 }
 
+/* Stepper horizontal track: smooth on small screens without giant scrollbars */
+.stepper-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+  -webkit-overflow-scrolling: touch;
+}
+.stepper-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+
+/* Consistent SaaS card elevation & borders */
+.sp-card {
+  background-color: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+}
+
+.sp-card-subtle {
+  background-color: #f8fafc;
+  border: 1px solid var(--sp-border);
+  border-radius: 0.75rem;
+}
+
+/* Accessible keyboard focus indicators */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--sp-teal);
+  outline-offset: 2px;
+}
+
+/* Crisp numeric alignment across tables, metrics, and deltas */
+.font-mono,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle transition on step switch */
 .step-fade {
-  animation: fadeIn 0.2s ease-out;
+  animation: fadeIn 0.16s ease-out;
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -30,7 +97,7 @@
 }
 
 input[type="range"] {
-  accent-color: #0d9488;
+  accent-color: var(--sp-teal);
 }
 
 @media print {
@@ -44,5 +111,9 @@ input[type="range"] {
   main {
     max-width: 100% !important;
     padding: 0 !important;
+  }
+  .sp-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
   }
 }

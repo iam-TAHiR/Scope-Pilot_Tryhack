@@ -8,7 +8,7 @@
     { num: 2, shortTitle: "Requirements", subtitle: "Inspect evidence-grounded requirements, supporting quotes, dependencies, and contradictions." },
     { num: 3, shortTitle: "Review Gaps", subtitle: "Confirm clear scope, flag ambiguities, adjust complexity, or add missed items." },
     { num: 4, shortTitle: "Clarify", subtitle: "Send prioritized questions to your client and save their answers as new evidence." },
-    { num: 5, shortTitle: "Budget & Time", subtitle: "Review feature-level effort, pricing benchmarks, timeline feasibility, and assumptions." },
+    { num: 5, shortTitle: "Budget & Timeline", subtitle: "Review feature-level effort, pricing benchmarks, timeline feasibility, and assumptions." },
     { num: 6, shortTitle: "Simulator", subtitle: "Test scope, complexity, availability, buffer, and budget changes against the original plan." },
     { num: 7, shortTitle: "Project Brief", subtitle: "Edit, export, and lock your approved project baseline with version history." },
     { num: 8, shortTitle: "Scope Monitor", subtitle: "Evaluate new client requests against your locked baseline and approve or reject changes." },

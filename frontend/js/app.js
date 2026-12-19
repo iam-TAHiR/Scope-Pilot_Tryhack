@@ -332,50 +332,50 @@
 
     const creds = S().systemStatus.demo_credentials;
     body.innerHTML = `
-      <div class="flex rounded-lg bg-slate-100 p-1">
-        <button onclick="switchAuthTab('login')" class="flex-1 py-1.5 rounded-md font-semibold cursor-pointer ${authTab === "login" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"}">Sign In</button>
-        <button onclick="switchAuthTab('register')" class="flex-1 py-1.5 rounded-md font-semibold cursor-pointer ${authTab === "register" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"}">Create Account</button>
+      <div class="flex rounded-lg bg-slate-100 p-1" role="tablist">
+        <button type="button" role="tab" aria-selected="${authTab === "login"}" onclick="switchAuthTab('login')" class="flex-1 py-1.5 rounded-md font-semibold cursor-pointer ${authTab === "login" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}">Sign In</button>
+        <button type="button" role="tab" aria-selected="${authTab === "register"}" onclick="switchAuthTab('register')" class="flex-1 py-1.5 rounded-md font-semibold cursor-pointer ${authTab === "register" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}">Create Account</button>
       </div>
 
       ${authTab === "register" ? `
-        <div class="space-y-3">
+        <form class="space-y-3" onsubmit="submitRegisterForm(); return false;">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Full Name</label>
-            <input id="auth-name" type="text" placeholder="Alex Rivera" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <label for="auth-name" class="block font-semibold text-slate-700 mb-1">Full Name</label>
+            <input id="auth-name" type="text" required placeholder="Alex Rivera" class="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Email</label>
-            <input id="auth-email" type="email" placeholder="alex@studio.dev" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <label for="auth-email" class="block font-semibold text-slate-700 mb-1">Email</label>
+            <input id="auth-email" type="email" required placeholder="alex@studio.dev" class="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Password (at least 8 characters)</label>
-            <input id="auth-password" type="password" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <label for="auth-password" class="block font-semibold text-slate-700 mb-1">Password (at least 8 characters)</label>
+            <input id="auth-password" type="password" required minlength="8" placeholder="••••••••" class="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
           </div>
-          <button onclick="submitRegisterForm()" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer">
+          <button type="submit" class="w-full h-10 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer">
             Create Account
           </button>
-        </div>
+        </form>
       ` : `
-        <div class="space-y-3">
+        <form class="space-y-3" onsubmit="submitLoginForm(); return false;">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Email</label>
-            <input id="auth-email" type="email" placeholder="alex@studio.dev" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <label for="auth-email" class="block font-semibold text-slate-700 mb-1">Email</label>
+            <input id="auth-email" type="email" required placeholder="alex@studio.dev" class="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Password</label>
-            <input id="auth-password" type="password" placeholder="••••••••" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+            <label for="auth-password" class="block font-semibold text-slate-700 mb-1">Password</label>
+            <input id="auth-password" type="password" required placeholder="••••••••" class="w-full h-10 px-3 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
           </div>
-          <button onclick="submitLoginForm()" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer">
+          <button type="submit" class="w-full h-10 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer">
             Sign In
           </button>
-        </div>
+        </form>
       `}
 
       ${S().systemStatus.demo_account_enabled ? `
         <div class="pt-3 border-t border-slate-200 space-y-2.5">
           <div class="p-3 rounded-lg bg-teal-50/70 border border-teal-200 space-y-1">
             <div class="font-semibold text-teal-950">Judge Demo Account (Isolated Workspace)</div>
-            <p class="text-[11px] text-teal-900">Includes preloaded sample projects and is completely isolated from private registered user accounts.</p>
+            <p class="text-[11px] text-teal-900 leading-relaxed">Includes preloaded sample projects and is completely isolated from private registered user accounts.</p>
             ${creds ? `
               <div class="font-mono text-[11px] text-slate-800 pt-1">
                 Email: <strong>${esc(creds.email)}</strong><br/>
@@ -383,7 +383,7 @@
               </div>
             ` : ""}
           </div>
-          <button onclick="launchDemoAccount()" class="w-full py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold cursor-pointer">
+          <button type="button" onclick="launchDemoAccount()" class="w-full h-10 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold cursor-pointer">
             1-Click Demo Workspace Login
           </button>
         </div>
@@ -1102,6 +1102,20 @@
     const el = document.getElementById(elId);
     if (el) copyString(el.value, msg);
   };
+
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      toggleAuthModal(false);
+      toggleProjectsModal(false);
+    }
+  });
+
+  window.addEventListener("click", (event) => {
+    const authModal = document.getElementById("auth-modal");
+    const projectsModal = document.getElementById("projects-modal");
+    if (event.target === authModal) toggleAuthModal(false);
+    if (event.target === projectsModal) toggleProjectsModal(false);
+  });
 
   window.addEventListener("DOMContentLoaded", initApp);
 })();

@@ -8,10 +8,30 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
-CurrencyCode = Literal["INR", "USD"]
+CurrencyCode = Literal["INR", "USD", "EUR", "GBP"]
 ExperienceTier = Literal["junior", "mid", "senior"]
+ProjectCategory = Literal[
+    "web_app",
+    "ecommerce",
+    "saas",
+    "booking_portal",
+    "mobile_app",
+    "internal_tool",
+    "ai_automation",
+]
 RequirementStatus = Literal["confirmed", "unclear", "missing"]
-RequirementCategory = Literal["feature", "deliverable", "dependency", "constraint"]
+RequirementCategory = Literal[
+    "functional",
+    "non_functional",
+    "feature",
+    "subfeature",
+    "deliverable",
+    "constraint",
+    "integration",
+    "dependency",
+]
+ComplexityLevel = Literal["low", "medium", "high", "very_high"]
+EvidenceStrength = Literal["strong", "moderate", "weak", "none"]
 ClarificationPriority = Literal["high", "medium", "low"]
 ScopeChangeClassification = Literal[
     "Already Included",
@@ -19,7 +39,7 @@ ScopeChangeClassification = Literal[
     "Additional Scope",
     "Needs Review",
 ]
-ApprovalStatus = Literal["pending", "approved", "deferred", "rejected"]
+ApprovalStatus = Literal["pending", "approved", "deferred", "rejected", "clarification_requested"]
 
 
 # =============================================================================
@@ -77,11 +97,14 @@ class AuthResponse(BaseModel):
 class RequirementCreate(BaseModel):
     title: str = Field(min_length=2, max_length=240)
     description: str = Field(default="", max_length=2000)
-    category: RequirementCategory = "feature"
+    category: RequirementCategory = "functional"
     quote: str = Field(default='"Added manually during scope review"', max_length=1000)
     status: RequirementStatus = "unclear"
+    complexity: ComplexityLevel = "medium"
     base_hours: float = Field(default=8.0, ge=1.0, le=500.0)
     dep_buffer: float = Field(default=2.0, ge=0.0, le=120.0)
+    effort_breakdown: Optional[Dict[str, Any]] = None
+    dependencies: List[str] = Field(default_factory=list)
     included: bool = True
     dependency_note: str = Field(default="Standard integration & QA requirement", max_length=1000)
     clarification_question: str = Field(default="", max_length=1000)
@@ -93,8 +116,11 @@ class RequirementUpdate(BaseModel):
     description: Optional[str] = Field(default=None, max_length=2000)
     category: Optional[RequirementCategory] = None
     status: Optional[RequirementStatus] = None
+    complexity: Optional[ComplexityLevel] = None
     base_hours: Optional[float] = Field(default=None, ge=1.0, le=500.0)
     dep_buffer: Optional[float] = Field(default=None, ge=0.0, le=120.0)
+    effort_breakdown: Optional[Dict[str, Any]] = None
+    dependencies: Optional[List[str]] = None
     included: Optional[bool] = None
     dependency_note: Optional[str] = Field(default=None, max_length=1000)
     clarification_question: Optional[str] = Field(default=None, max_length=1000)
@@ -107,6 +133,7 @@ class ClarificationAnswerRequest(BaseModel):
     client_answer: str = Field(min_length=1, max_length=2000)
     mark_status: Optional[RequirementStatus] = "confirmed"
     adjusted_base_hours: Optional[float] = Field(default=None, ge=1.0, le=500.0)
+    adjusted_complexity: Optional[ComplexityLevel] = None
     updated_dependency_note: Optional[str] = Field(default=None, max_length=1000)
     include_in_scope: Optional[bool] = None
 
@@ -114,14 +141,21 @@ class ClarificationAnswerRequest(BaseModel):
 class RequirementOut(BaseModel):
     id: str
     project_id: str
+    req_code: str
     title: str
     description: str
     category: str
     quote: str
     quote_verified: bool
     status: str
+    complexity: str
+    confidence: float
+    evidence_strength: str
     base_hours: float
     dep_buffer: float
+    effort_breakdown: Dict[str, Any]
+    dependencies: List[str]
+    history: List[Dict[str, Any]]
     included: bool
     dependency_note: str
     clarification_question: str
@@ -138,6 +172,7 @@ class ProjectCreate(BaseModel):
     title: str = Field(min_length=2, max_length=200)
     client_name: str = Field(min_length=2, max_length=160)
     project_context: str = Field(default="Web Application", max_length=500)
+    project_category: ProjectCategory = "web_app"
     raw_text: str = Field(min_length=15, max_length=15000)
     offered_budget: float = Field(ge=0.0, le=100_000_000.0)
     currency: CurrencyCode = "INR"
@@ -145,12 +180,16 @@ class ProjectCreate(BaseModel):
     experience_tier: ExperienceTier = "mid"
     available_hours_per_day: float = Field(default=6.5, ge=1.0, le=16.0)
     custom_hourly_rate: Optional[float] = Field(default=None, ge=1.0, le=100000.0)
+    revision_limit: int = Field(default=2, ge=0, le=10)
+    revision_buffer_pct: float = Field(default=10.0, ge=0.0, le=50.0)
+    contingency_buffer_pct: float = Field(default=0.0, ge=0.0, le=50.0)
 
 
 class ProjectUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=2, max_length=200)
     client_name: Optional[str] = Field(default=None, min_length=2, max_length=160)
     project_context: Optional[str] = Field(default=None, max_length=500)
+    project_category: Optional[ProjectCategory] = None
     raw_text: Optional[str] = Field(default=None, min_length=15, max_length=15000)
     offered_budget: Optional[float] = Field(default=None, ge=0.0, le=100_000_000.0)
     currency: Optional[CurrencyCode] = None
@@ -158,6 +197,9 @@ class ProjectUpdate(BaseModel):
     experience_tier: Optional[ExperienceTier] = None
     available_hours_per_day: Optional[float] = Field(default=None, ge=1.0, le=16.0)
     custom_hourly_rate: Optional[float] = Field(default=None, ge=1.0, le=100000.0)
+    revision_limit: Optional[int] = Field(default=None, ge=0, le=10)
+    revision_buffer_pct: Optional[float] = Field(default=None, ge=0.0, le=50.0)
+    contingency_buffer_pct: Optional[float] = Field(default=None, ge=0.0, le=50.0)
 
 
 class BriefUpdateRequest(BaseModel):
@@ -166,16 +208,37 @@ class BriefUpdateRequest(BaseModel):
     exclusions: Optional[List[str]] = None
     responsibilities: Optional[Dict[str, List[str]]] = None
     acceptance_criteria: Optional[List[str]] = None
+    revision_limit: Optional[int] = Field(default=None, ge=0, le=10)
+
+
+class SimulationFeatureOverride(BaseModel):
+    id: str
+    included: Optional[bool] = None
+    complexity: Optional[ComplexityLevel] = None
+    base_hours: Optional[float] = Field(default=None, ge=1.0, le=500.0)
+
+
+class SimulationTempFeature(BaseModel):
+    title: str = Field(min_length=2, max_length=240)
+    complexity: ComplexityLevel = "medium"
+    base_hours: float = Field(default=10.0, ge=1.0, le=500.0)
+    dep_buffer: float = Field(default=2.0, ge=0.0, le=120.0)
+    status: RequirementStatus = "confirmed"
 
 
 class SimulationRequest(BaseModel):
     offered_budget: Optional[float] = Field(default=None, ge=0.0, le=100_000_000.0)
     deadline_days: Optional[int] = Field(default=None, ge=1, le=730)
     experience_tier: Optional[ExperienceTier] = None
+    project_category: Optional[ProjectCategory] = None
     available_hours_per_day: Optional[float] = Field(default=None, ge=1.0, le=16.0)
     custom_hourly_rate: Optional[float] = Field(default=None, ge=1.0, le=100000.0)
     clear_custom_rate: bool = False
+    revision_buffer_pct: Optional[float] = Field(default=None, ge=0.0, le=50.0)
+    contingency_buffer_pct: Optional[float] = Field(default=None, ge=0.0, le=50.0)
     included_requirement_ids: Optional[List[str]] = None
+    feature_overrides: Optional[List[SimulationFeatureOverride]] = None
+    added_features: Optional[List[SimulationTempFeature]] = None
     persist: bool = True
 
 
@@ -193,8 +256,9 @@ class ScopeChangeAnalyzeRequest(BaseModel):
 
 
 class ScopeChangeDecisionRequest(BaseModel):
-    decision: Literal["approved", "deferred", "rejected"]
+    decision: Literal["approved", "rejected", "deferred", "clarification_requested"]
     decision_note: str = Field(default="", max_length=1000)
+    clarification_question: Optional[str] = Field(default=None, max_length=1000)
 
 
 class ScopeBaselineOut(BaseModel):
@@ -202,8 +266,16 @@ class ScopeBaselineOut(BaseModel):
     project_id: str
     version: int
     locked_at: datetime
+    requirements_json: List[Dict[str, Any]]
     deliverables_json: List[Dict[str, Any]]
     exclusions_json: List[str]
+    assumptions_json: Dict[str, Any]
+    dependencies_json: List[str]
+    acceptance_criteria_json: List[str]
+    revision_limit: int
+    offered_budget: float
+    requested_deadline_days: int
+    realistic_working_days: int
     min_hours: float
     expected_hours: float
     max_hours: float
@@ -219,15 +291,27 @@ class ScopeChangeOut(BaseModel):
     id: str
     project_id: str
     baseline_id: Optional[str]
+    baseline_version: int
+    resulting_baseline_version: Optional[int]
     request_text: str
     classification: str
+    related_baseline_requirement: str
     explanation: str
+    supporting_evidence: str
+    uncertainty: str
     detected_items_json: List[Dict[str, Any]]
     extra_hours: float
     extra_min_cost: float
     extra_max_cost: float
     extra_days: int
+    revised_total_hours: float
+    revised_min_cost: float
+    revised_max_cost: float
+    revised_working_days: int
+    revised_calendar_days: int
     suggested_reply: str
+    revised_proposal_text: str
+    clarification_request_text: Optional[str]
     analysis_source: str
     approval_status: str
     decision_note: Optional[str]
@@ -240,6 +324,7 @@ class ProjectSummaryOut(BaseModel):
     title: str
     client_name: str
     project_context: str
+    project_category: str
     currency: str
     offered_budget: float
     deadline_days: int
@@ -257,6 +342,7 @@ class ProjectDetailOut(BaseModel):
     title: str
     client_name: str
     project_context: str
+    project_category: str
     raw_text: str
     offered_budget: float
     currency: str
@@ -264,7 +350,11 @@ class ProjectDetailOut(BaseModel):
     experience_tier: str
     available_hours_per_day: float
     custom_hourly_rate: Optional[float]
+    revision_limit: int
+    revision_buffer_pct: float
+    contingency_buffer_pct: float
     constraints: List[str]
+    contradictions: List[Dict[str, Any]]
     exclusions: List[str]
     brief_summary: str
     responsibilities: Dict[str, List[str]]

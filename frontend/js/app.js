@@ -7,6 +7,8 @@
   const R = () => window.ScopePilotRender;
   const esc = (v) => S().esc(v);
 
+  let simTimer = null;
+
   function showToast(message, tone = "slate") {
     const container = document.getElementById("toast-container");
     if (!container) return;
@@ -36,10 +38,79 @@
 
   function setActiveProject(project) {
     S().activeProject = project;
-    S().simDraft = null;
+    S().simState = null;
     S().lastError = null;
     S().scopeCreepInput = project?.scope_creep_sample || "";
+    if (S().currentStep === 6) initSimState();
     R().renderAll();
+  }
+
+  function initSimState() {
+    const p = S().activeProject;
+    const f = S().getActiveFeasibility(p);
+    S().simState = {
+      draft: {
+        offered_budget: p.offered_budget,
+        deadline_days: p.deadline_days,
+        available_hours_per_day: p.available_hours_per_day,
+        experience_tier: p.experience_tier,
+        revision_buffer_pct: p.revision_buffer_pct ?? 10,
+        contingency_buffer_pct: p.contingency_buffer_pct ?? 0,
+        includedMap: Object.fromEntries((p.requirements || []).map((r) => [r.id, Boolean(r.included)])),
+        complexityMap: Object.fromEntries((p.requirements || []).map((r) => [r.id, r.complexity || "medium"])),
+        addedFeatures: [],
+      },
+      originalFeasibility: f,
+      simulatedFeasibility: f,
+    };
+  }
+
+  async function runBackendSimulation(immediate = false) {
+    const exec = async () => {
+      const p = S().activeProject;
+      const sim = S().simState;
+      if (!p || !sim) return;
+      const d = sim.draft;
+      const reqs = p.requirements || [];
+      const payload = {
+        offered_budget: Number(d.offered_budget),
+        deadline_days: parseInt(d.deadline_days, 10),
+        available_hours_per_day: Number(d.available_hours_per_day),
+        experience_tier: d.experience_tier,
+        revision_buffer_pct: Number(d.revision_buffer_pct),
+        contingency_buffer_pct: Number(d.contingency_buffer_pct),
+        feature_overrides: reqs.map((r) => ({
+          id: r.id,
+          included: Boolean(d.includedMap[r.id]),
+          complexity: d.complexityMap[r.id] || r.complexity || "medium",
+        })),
+        added_features: d.addedFeatures || [],
+        persist: false,
+      };
+      try {
+        let res;
+        if (p.id && !p.is_sample) {
+          res = await API().simulateProject(p.id, payload);
+        } else if (p.is_sample && p.sample_key) {
+          res = await API().simulateSample(p.sample_key, payload);
+        } else {
+          return;
+        }
+        sim.originalFeasibility = res.original_feasibility;
+        sim.simulatedFeasibility = res.feasibility;
+        R().updateSimulatorLiveView();
+      } catch (err) {
+        // Keep UI responsive; show notice if explicit failure
+        showToast(err.message || "Simulation failed", "rose");
+      }
+    };
+
+    if (simTimer) clearTimeout(simTimer);
+    if (immediate) {
+      await exec();
+    } else {
+      simTimer = setTimeout(exec, 120);
+    }
   }
 
   async function initApp() {
@@ -50,7 +121,7 @@
         API().getSamples(),
       ]);
       S().systemStatus = status;
-      S().benchmarks = benchmarks;
+      S().benchmarks = benchmarks?.currencies || benchmarks || S().DEFAULT_BENCHMARKS;
       S().samples = samples;
     } catch (err) {
       S().lastError = "Unable to connect to the ScopePilot server. Please verify the service is running.";
@@ -72,7 +143,6 @@
       }
     }
 
-    // Load first example project so new visitors immediately understand how ScopePilot works
     if (S().samples.length > 0) {
       const select = document.getElementById("sample-select");
       if (select) select.value = S().samples[0].sample_key;
@@ -91,24 +161,10 @@
     R().renderHeaderStatus();
   }
 
-  function ensureSimDraft() {
-    const p = S().activeProject;
-    if (!S().simDraft) {
-      S().simDraft = {
-        offered_budget: p.offered_budget,
-        deadline_days: p.deadline_days,
-        available_hours_per_day: p.available_hours_per_day,
-        experience_tier: p.experience_tier,
-        includedSet: new Set((p.requirements || []).filter((r) => r.included).map((r) => r.id)),
-      };
-    }
-    return S().simDraft;
-  }
-
   function requireSignedInForSave() {
     if (!S().user) {
       toggleAuthModal(true);
-      showToast("Sign in or try the demo workspace to save projects.", "amber");
+      showToast("Sign in or use the Demo Account to save projects.", "amber");
       return false;
     }
     return true;
@@ -137,7 +193,7 @@
   // ---------------------------------------------------------------------------
   window.goToStep = function (stepNum) {
     S().currentStep = Math.min(8, Math.max(1, Number(stepNum)));
-    if (S().currentStep === 6) ensureSimDraft();
+    if (S().currentStep === 6 && !S().simState) initSimState();
     R().renderAll();
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -151,8 +207,17 @@
     R().renderStepView();
   };
 
-  window.toggleCostBreakdown = function () {
-    S().showCostBreakdown = !S().showCostBreakdown;
+  window.toggleReqDetails = function (reqId) {
+    const set = S().expandedReqIds;
+    if (set.has(reqId)) set.delete(reqId);
+    else set.add(reqId);
+    R().renderStepView();
+  };
+
+  window.toggleRevisedProposal = function (changeId) {
+    const set = S().expandedProposalIds;
+    if (set.has(changeId)) set.delete(changeId);
+    else set.add(changeId);
     R().renderStepView();
   };
 
@@ -198,9 +263,11 @@
   window.setCurrency = async function (curr) {
     const p = S().activeProject;
     if (!p || p.currency === curr) return;
-    const convertedBudget = curr === "USD"
-      ? Math.max(200, Math.round((p.offered_budget || 0) / 35))
-      : Math.round((p.offered_budget || 0) * 35);
+    const fxFromUsd = { USD: 1.0, INR: 84.0, EUR: 0.92, GBP: 0.79 };
+    const prevRate = fxFromUsd[p.currency] || 1.0;
+    const nextRate = fxFromUsd[curr] || 1.0;
+    const convertedBudget = Math.max(100, Math.round(((p.offered_budget || 0) / prevRate) * nextRate));
+
     p.currency = curr;
     p.offered_budget = convertedBudget;
     p.custom_hourly_rate = null;
@@ -249,6 +316,7 @@
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
           <div class="font-bold text-slate-900 text-sm">${esc(user.name)}</div>
           <div class="text-slate-600">${esc(user.email)}</div>
+          <div class="text-[11px] text-teal-700">${user.is_demo ? "Isolated Demo Workspace (preloaded examples)" : "Registered User Account"}</div>
         </div>
         <div class="flex justify-between gap-2 pt-2">
           <button onclick="toggleAuthModal(false); toggleProjectsModal(true);" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold cursor-pointer">
@@ -262,6 +330,7 @@
       return;
     }
 
+    const creds = S().systemStatus.demo_credentials;
     body.innerHTML = `
       <div class="flex rounded-lg bg-slate-100 p-1">
         <button onclick="switchAuthTab('login')" class="flex-1 py-1.5 rounded-md font-semibold cursor-pointer ${authTab === "login" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600"}">Sign In</button>
@@ -303,11 +372,20 @@
       `}
 
       ${S().systemStatus.demo_account_enabled ? `
-        <div class="pt-3 border-t border-slate-200 space-y-2">
+        <div class="pt-3 border-t border-slate-200 space-y-2.5">
+          <div class="p-3 rounded-lg bg-teal-50/70 border border-teal-200 space-y-1">
+            <div class="font-semibold text-teal-950">Judge Demo Account (Isolated Workspace)</div>
+            <p class="text-[11px] text-teal-900">Includes preloaded sample projects and is completely isolated from private registered user accounts.</p>
+            ${creds ? `
+              <div class="font-mono text-[11px] text-slate-800 pt-1">
+                Email: <strong>${esc(creds.email)}</strong><br/>
+                Password: <strong>${esc(creds.password)}</strong>
+              </div>
+            ` : ""}
+          </div>
           <button onclick="launchDemoAccount()" class="w-full py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold cursor-pointer">
-            Try Demo Workspace
+            1-Click Demo Workspace Login
           </button>
-          <p class="text-[11px] text-slate-500 text-center">Start immediately without creating an account.</p>
         </div>
       ` : ""}
     `;
@@ -318,9 +396,7 @@
     S().user = authResp.user;
     toggleAuthModal(false);
     await refreshProjectsList();
-    if (S().activeProject?.is_sample) {
-      R().renderAll();
-    } else if (S().projectsList.length > 0 && !S().activeProject?.id) {
+    if (S().projectsList.length > 0 && (!S().activeProject?.id || S().activeProject?.is_sample)) {
       const full = await API().getProject(S().projectsList[0].id);
       setActiveProject(full);
     } else {
@@ -357,7 +433,7 @@
     try {
       const resp = await API().demoSession();
       await completeAuth(resp);
-      showToast("Signed in to Demo Workspace", "teal");
+      showToast("Signed in to Demo Workspace with preloaded projects", "teal");
     } catch (err) {
       handleError(err, "Could not start demo workspace");
     }
@@ -395,9 +471,9 @@
       body.innerHTML = `
         <div class="p-6 text-center space-y-3">
           <div class="text-sm font-bold text-slate-900">Sign in to view your saved projects</div>
-          <p class="text-slate-500">Your projects are private and saved to your account.</p>
+          <p class="text-slate-500">Each user's projects are strictly isolated in the database.</p>
           <button onclick="toggleProjectsModal(false); toggleAuthModal(true);" class="px-4 py-2 rounded-lg bg-teal-600 text-white font-semibold cursor-pointer">
-            Sign In or Try Demo
+            Sign In or Use Demo Account
           </button>
         </div>
       `;
@@ -483,6 +559,7 @@
       title: p.title.trim(),
       client_name: p.client_name.trim(),
       project_context: (p.project_context || "Web Application").trim(),
+      project_category: p.project_category || "web_app",
       raw_text: p.raw_text.trim(),
       offered_budget: Number(p.offered_budget),
       currency: p.currency,
@@ -490,6 +567,7 @@
       experience_tier: p.experience_tier,
       available_hours_per_day: Number(p.available_hours_per_day || 6.5),
       custom_hourly_rate: p.custom_hourly_rate ? Number(p.custom_hourly_rate) : null,
+      revision_limit: parseInt(p.revision_limit ?? 2, 10),
     };
 
     if (p.id) {
@@ -525,7 +603,7 @@
       await refreshProjectsList();
       S().currentStep = 2;
       setActiveProject(analyzed);
-      showToast(`Found ${analyzed.requirements.length} project requirements.`, "teal");
+      showToast(`Extracted ${analyzed.requirements.length} evidence-grounded requirements.`, "teal");
     } catch (err) {
       handleError(err, "Could not analyze project requirements");
     } finally {
@@ -553,7 +631,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Step 3 & 5: Requirements & Hourly Rate
+  // Step 3 & 5: Requirements & Rates
   // ---------------------------------------------------------------------------
   window.cycleRequirementStatus = async function (reqId) {
     const p = S().activeProject;
@@ -566,6 +644,17 @@
       const updated = await API().updateRequirement(p.id, reqId, { status: nextStatus });
       setActiveProject(updated);
       showToast(`Marked "${req.title}" as ${nextStatus}`, "emerald");
+    } catch (err) {
+      handleError(err);
+    }
+  };
+
+  window.updateRequirementComplexity = async function (reqId, complexity) {
+    const p = S().activeProject;
+    if (!p?.id || p.is_sample) return;
+    try {
+      const updated = await API().updateRequirement(p.id, reqId, { complexity });
+      setActiveProject(updated);
     } catch (err) {
       handleError(err);
     }
@@ -605,7 +694,7 @@
     try {
       const updated = await API().deleteRequirement(p.id, reqId);
       setActiveProject(updated);
-      showToast("Item removed.", "slate");
+      showToast("Requirement removed.", "slate");
     } catch (err) {
       handleError(err);
     }
@@ -616,17 +705,19 @@
     if (!p?.id || p.is_sample) return;
     const title = (document.getElementById("new-req-title")?.value || "").trim();
     const dep = (document.getElementById("new-req-dep")?.value || "").trim();
+    const complexity = document.getElementById("new-req-complexity")?.value || "medium";
     const hours = Math.max(1, Number(document.getElementById("new-req-hours")?.value || 8));
     const status = document.getElementById("new-req-status")?.value || "confirmed";
 
     if (title.length < 2) {
-      showToast("Enter a feature or deliverable name.", "rose");
+      showToast("Enter a requirement title.", "rose");
       return;
     }
     try {
       const updated = await API().addRequirement(p.id, {
         title,
         dependency_note: dep || "Added during scope review",
+        complexity,
         base_hours: hours,
         dep_buffer: 2,
         status,
@@ -645,7 +736,7 @@
     try {
       const updated = await API().updateProject(p.id, { experience_tier: tier });
       setActiveProject(updated);
-      showToast("Rate level updated.", "teal");
+      showToast("Experience level updated.", "teal");
     } catch (err) {
       handleError(err);
     }
@@ -674,7 +765,7 @@
     try {
       const updated = await API().simulateProject(p.id, { clear_custom_rate: true, persist: true });
       setActiveProject(updated.project);
-      showToast("Reset to standard rate.", "slate");
+      showToast("Reset to benchmark rate.", "slate");
     } catch (err) {
       handleError(err);
     }
@@ -702,70 +793,112 @@
         include_in_scope: true,
       });
       setActiveProject(updated);
-      showToast("Client answer saved!", "emerald");
+      showToast("Client answer saved and estimates recalculated!", "emerald");
     } catch (err) {
       handleError(err);
     }
   };
 
   // ---------------------------------------------------------------------------
-  // Step 6: Reality Simulator
+  // Step 6: Reality Simulator (Unified Backend Calculations)
   // ---------------------------------------------------------------------------
   window.updateSimField = function (field, value) {
-    const sim = ensureSimDraft();
-    sim[field] = value;
-    if (field === "experience_tier") {
-      R().renderStepView();
-    } else {
-      R().updateSimulatorLiveView();
-    }
+    if (!S().simState) initSimState();
+    S().simState.draft[field] = value;
+    R().updateSimulatorLiveView();
+    runBackendSimulation(false);
   };
 
   window.toggleSimRequirement = function (reqId) {
-    const sim = ensureSimDraft();
-    if (sim.includedSet.has(reqId)) sim.includedSet.delete(reqId);
-    else sim.includedSet.add(reqId);
+    if (!S().simState) initSimState();
+    const map = S().simState.draft.includedMap;
+    map[reqId] = !map[reqId];
     R().renderStepView();
+    runBackendSimulation(true);
+  };
+
+  window.changeSimComplexity = function (reqId, complexity) {
+    if (!S().simState) initSimState();
+    S().simState.draft.complexityMap[reqId] = complexity;
+    runBackendSimulation(true);
+  };
+
+  window.addSimFeature = function () {
+    const title = (document.getElementById("sim-add-title")?.value || "").trim();
+    const complexity = document.getElementById("sim-add-complexity")?.value || "medium";
+    const base_hours = Math.max(1, Number(document.getElementById("sim-add-hours")?.value || 10));
+    if (title.length < 2) {
+      showToast("Enter a feature name to simulate.", "rose");
+      return;
+    }
+    if (!S().simState) initSimState();
+    S().simState.draft.addedFeatures.push({
+      title,
+      complexity,
+      base_hours,
+      dep_buffer: 2,
+      status: "confirmed",
+    });
+    R().renderStepView();
+    runBackendSimulation(true);
+  };
+
+  window.removeSimAddedFeature = function (idx) {
+    if (!S().simState) return;
+    S().simState.draft.addedFeatures.splice(idx, 1);
+    R().renderStepView();
+    runBackendSimulation(true);
   };
 
   window.resetSimulatorDraft = function () {
-    S().simDraft = null;
-    ensureSimDraft();
+    initSimState();
     R().renderStepView();
     showToast("Simulator reset.", "slate");
   };
 
   window.applyAlternative = function (altKey) {
+    if (!S().simState) initSimState();
     const p = S().activeProject;
-    const alts = p.feasibility?.alternatives || [];
+    const alts = S().simState.simulatedFeasibility?.alternatives || p.feasibility?.alternatives || [];
     const alt = alts.find((a) => a.key === altKey);
     if (!alt) return;
-    const sim = ensureSimDraft();
-    sim.includedSet = new Set(alt.included_requirement_ids || []);
-    if (alt.suggested_budget !== undefined) sim.offered_budget = Math.round(alt.suggested_budget);
-    if (alt.suggested_deadline_days !== undefined) sim.deadline_days = Math.round(alt.suggested_deadline_days);
+    const d = S().simState.draft;
+    const incSet = new Set(alt.included_requirement_ids || []);
+    (p.requirements || []).forEach((r) => {
+      d.includedMap[r.id] = incSet.has(r.id);
+    });
+    if (alt.suggested_budget !== undefined) d.offered_budget = Math.round(alt.suggested_budget);
+    if (alt.suggested_deadline_days !== undefined) d.deadline_days = Math.round(alt.suggested_deadline_days);
     R().renderStepView();
+    runBackendSimulation(true);
     showToast("Previewing option. Click 'Save Changes to Project' to keep it.", "teal");
   };
 
   window.persistSimulation = async function () {
     const p = S().activeProject;
-    if (!p?.id || p.is_sample) return;
-    const sim = ensureSimDraft();
+    if (!p?.id || p.is_sample || !S().simState) return;
+    const d = S().simState.draft;
     S().busy.simulating = true;
     R().renderStepView();
     try {
       const res = await API().simulateProject(p.id, {
-        offered_budget: Number(sim.offered_budget),
-        deadline_days: parseInt(sim.deadline_days, 10),
-        available_hours_per_day: Number(sim.available_hours_per_day),
-        experience_tier: sim.experience_tier,
-        included_requirement_ids: Array.from(sim.includedSet),
+        offered_budget: Number(d.offered_budget),
+        deadline_days: parseInt(d.deadline_days, 10),
+        available_hours_per_day: Number(d.available_hours_per_day),
+        experience_tier: d.experience_tier,
+        revision_buffer_pct: Number(d.revision_buffer_pct),
+        contingency_buffer_pct: Number(d.contingency_buffer_pct),
+        feature_overrides: (p.requirements || []).map((r) => ({
+          id: r.id,
+          included: Boolean(d.includedMap[r.id]),
+          complexity: d.complexityMap[r.id] || r.complexity || "medium",
+        })),
+        added_features: d.addedFeatures || [],
         persist: true,
       });
       await refreshProjectsList();
       setActiveProject(res.project);
-      showToast("Project changes saved!", "emerald");
+      showToast("Simulation changes saved to project!", "emerald");
     } catch (err) {
       handleError(err);
     } finally {
@@ -784,6 +917,7 @@
         .map((s) => s.trim())
         .filter(Boolean);
 
+    const revInput = document.getElementById("brief-revision-limit");
     return {
       brief_summary: (document.getElementById("brief-summary-input")?.value || "").trim(),
       exclusions: splitLines("brief-exclusions-input").filter((l) => !l.startsWith("Deferred to Phase 2:")),
@@ -793,6 +927,7 @@
         developer: splitLines("brief-dev-resp"),
       },
       acceptance_criteria: splitLines("brief-acceptance-input"),
+      ...(revInput ? { revision_limit: Math.max(0, parseInt(revInput.value || "2", 10)) } : {}),
     };
   }
 
@@ -821,15 +956,15 @@
   }
 
   function buildLocalSampleMarkdown(p) {
-    const f = S().computeLocalFeasibility(p);
+    const f = S().getActiveFeasibility(p);
     const confirmed = (p.requirements || []).filter((r) => r.included && r.status === "confirmed");
     return [
       `# Project Scope Brief: ${p.title}`,
       `**Client:** ${p.client_name}`,
       `**Estimated Cost:** ${S().formatMoney(f.cost.min, f.currency)} – ${S().formatMoney(f.cost.max, f.currency)}`,
-      `**Estimated Timeline:** ~${f.timeline.realistic_calendar_days} calendar days`,
+      `**Estimated Timeline:** ~${f.timeline.total_working_days} working days (~${f.timeline.realistic_calendar_days} calendar days)`,
       "",
-      "## Included Deliverables",
+      "## Confirmed Deliverables",
       ...confirmed.map((r) => `- [x] **${r.title}** — ${r.dependency_note}`),
       "",
       "## Exclusions",
@@ -878,10 +1013,10 @@
     if (!p?.id || p.is_sample) return;
     try {
       await API().updateBrief(p.id, collectBriefEdits());
-      const locked = await API().lockBaseline(p.id, "Approved Project Brief");
+      const locked = await API().lockBaseline(p.id, "Approved Project Baseline");
       await refreshProjectsList();
       setActiveProject(locked);
-      showToast("Final brief locked! You can now monitor new scope requests.", "emerald");
+      showToast("Baseline locked! You can now evaluate scope changes.", "emerald");
     } catch (err) {
       handleError(err);
     }
@@ -901,7 +1036,7 @@
     try {
       const updated = await API().checkScopeChange(p.id, msg);
       setActiveProject(updated);
-      showToast("Request checked against your locked brief.", "teal");
+      showToast("Request compared against your locked baseline.", "teal");
     } catch (err) {
       handleError(err);
     } finally {
@@ -917,12 +1052,13 @@
       const updated = await API().decideScopeChange(p.id, changeId, decision);
       await refreshProjectsList();
       setActiveProject(updated);
-      showToast(
-        decision === "approved"
-          ? "Approved and added to your locked brief!"
-          : `Request marked ${decision}. Brief unchanged.`,
-        decision === "approved" ? "emerald" : "slate"
-      );
+      const msgs = {
+        approved: "Change accepted and new baseline version locked!",
+        clarification_requested: "Marked as needing client clarification. Baseline unchanged.",
+        deferred: "Deferred to Phase 2. Baseline unchanged.",
+        rejected: "Change rejected. Baseline unchanged.",
+      };
+      showToast(msgs[decision] || "Decision recorded.", decision === "approved" ? "emerald" : "slate");
     } catch (err) {
       handleError(err);
     }
@@ -932,7 +1068,14 @@
     const p = S().activeProject;
     const record = (p?.scope_changes || []).find((c) => c.id === changeId);
     if (!record?.suggested_reply) return;
-    await copyString(record.suggested_reply, "Reply copied!");
+    await copyString(record.suggested_reply, "Client reply copied!");
+  };
+
+  window.copyRevisedProposal = async function (changeId) {
+    const p = S().activeProject;
+    const record = (p?.scope_changes || []).find((c) => c.id === changeId);
+    if (!record?.revised_proposal_text) return;
+    await copyString(record.revised_proposal_text, "Revised proposal copied!");
   };
 
   async function copyString(text, successMsg) {

@@ -48,18 +48,21 @@
         <div class="flex flex-wrap items-center gap-2">
           <!-- Example Project Selector -->
           <select id="sample-select" aria-label="Load an example project" onchange="openSamplePreview(this.value)"
-            class="bg-slate-100 hover:bg-slate-200/70 text-xs font-medium text-slate-700 rounded-lg px-2.5 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer max-w-[190px] sm:max-w-none">
+            class="bg-slate-100 hover:bg-slate-200/70 text-xs font-medium text-slate-700 rounded-lg px-2.5 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer max-w-[180px] sm:max-w-none">
             <option value="">Try an Example...</option>
             <option value="ecommerce">Example: Online Store (INR)</option>
             <option value="saas">Example: SaaS MVP (USD)</option>
             <option value="healthy">Example: Clinic Booking (INR)</option>
           </select>
 
-          <!-- Currency Toggle -->
-          <div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200" role="group" aria-label="Currency">
-            <button id="btn-inr" onclick="setCurrency('INR')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition bg-white text-slate-900 shadow-2xs cursor-pointer">₹ INR</button>
-            <button id="btn-usd" onclick="setCurrency('USD')" class="px-2.5 py-1.5 rounded-md text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer">$ USD</button>
-          </div>
+          <!-- Currency Selector -->
+          <select id="currency-select" aria-label="Currency" onchange="setCurrency(this.value)"
+            class="bg-slate-100 hover:bg-slate-200/70 text-xs font-semibold text-slate-800 rounded-lg px-2.5 py-2 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer">
+            <option value="INR">₹ INR</option>
+            <option value="USD">$ USD</option>
+            <option value="EUR">€ EUR</option>
+            <option value="GBP">£ GBP</option>
+          </select>
 
           <!-- Projects List -->
           <button onclick="toggleProjectsModal(true)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 border border-slate-300 transition cursor-pointer">
@@ -113,7 +116,7 @@
       <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
         <div>
           <h2 class="text-base font-bold text-slate-900">Your ScopePilot Account</h2>
-          <p class="text-xs text-slate-500">Save your projects and pick up where you left off</p>
+          <p class="text-xs text-slate-500">Save your projects or test with the preloaded Demo Account</p>
         </div>
         <button onclick="toggleAuthModal(false)" aria-label="Close account modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>

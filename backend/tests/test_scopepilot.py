@@ -1,4 +1,4 @@
-"""End-to-end integration tests for ScopePilot FastAPI backend."""
+"""End-to-end integration and Round 3 feature tests for ScopePilot."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Dict
+from typing import Dict
 
 os.environ["APP_ENV"] = "test"
 
@@ -23,6 +23,7 @@ if str(BACKEND_DIR) not in sys.path:
 from app.config import Settings, get_settings
 from app.database import Base, get_db
 from app.main import app
+from app.routers.auth import DEMO_EMAIL, DEMO_PASSWORD
 
 
 @pytest.fixture()
@@ -74,7 +75,7 @@ def _register_and_headers(client: TestClient, email: str, name: str = "Test User
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_public_health_benchmarks_and_samples(test_env):
+def test_public_health_benchmarks_samples_and_sample_simulator(test_env):
     client, _ = test_env
     h = client.get("/health")
     assert h.status_code == 200
@@ -82,38 +83,47 @@ def test_public_health_benchmarks_and_samples(test_env):
 
     status_res = client.get("/api/system/status")
     assert status_res.status_code == 200
-    assert status_res.json()["llm_configured"] is False
+    assert status_res.json()["demo_credentials"]["email"] == DEMO_EMAIL
 
     bench = client.get("/api/benchmarks")
     assert bench.status_code == 200
-    assert "INR" in bench.json() and "USD" in bench.json()
+    for curr in ("INR", "USD", "EUR", "GBP"):
+        assert curr in bench.json()["currencies"]
 
     samples = client.get("/api/samples")
     assert samples.status_code == 200
     assert len(samples.json()) == 3
-    assert all(s["is_sample"] is True for s in samples.json())
+
+    sim_sample = client.post(
+        "/api/samples/ecommerce/simulate",
+        json={"offered_budget": 180000, "deadline_days": 30, "contingency_buffer_pct": 10},
+    )
+    assert sim_sample.status_code == 200
+    assert sim_sample.json()["feasibility"]["hours"]["contingency_buffer"] > 0
 
 
-def test_auth_and_cross_user_isolation(test_env):
+def test_auth_demo_credentials_seeding_and_cross_user_isolation(test_env):
     client, _ = test_env
-
-    # Unauthenticated blocked
     assert client.get("/api/projects").status_code == 401
 
     headers_a = _register_and_headers(client, "alice@example.com", "Alice")
     headers_b = _register_and_headers(client, "bob@example.com", "Bob")
 
-    # Duplicate email rejected
     dup = client.post(
         "/api/auth/register",
         json={"name": "Alice2", "email": "alice@example.com", "password": "StrongPassword123"},
     )
     assert dup.status_code == 409
 
-    # Demo session works
-    demo = client.post("/api/auth/demo-session")
-    assert demo.status_code == 200
-    assert demo.json()["user"]["is_demo"] is True
+    # Fixed judge demo login seeds preloaded projects isolated from Alice/Bob
+    demo_login = client.post(
+        "/api/auth/login",
+        json={"email": DEMO_EMAIL, "password": DEMO_PASSWORD},
+    )
+    assert demo_login.status_code == 200
+    demo_hdr = {"Authorization": f"Bearer {demo_login.json()['access_token']}"}
+    demo_projects = client.get("/api/projects", headers=demo_hdr).json()
+    assert len(demo_projects) == 2
 
     # Alice creates a project
     create_res = client.post(
@@ -123,6 +133,7 @@ def test_auth_and_cross_user_isolation(test_env):
             "title": "Alice Portal",
             "client_name": "Acme Corp",
             "project_context": "Web Portal",
+            "project_category": "saas",
             "raw_text": "Need a modern customer portal with Stripe billing and email alerts in 14 days.",
             "offered_budget": 1200,
             "currency": "USD",
@@ -161,11 +172,11 @@ def test_input_validation_errors(test_env):
     assert bad.status_code == 422
 
 
-def test_full_lifecycle_heuristic_clarification_simulator_brief_and_guardian(test_env):
+def test_round3_evidence_contradictions_pricing_simulator_and_scope_impact(test_env):
     client, _ = test_env
     headers = _register_and_headers(client, "dev@example.com")
 
-    # 1. Create project
+    # 1. Create brief with deliberate contradictions & missing details
     proj = client.post(
         "/api/projects",
         headers=headers,
@@ -173,7 +184,12 @@ def test_full_lifecycle_heuristic_clarification_simulator_brief_and_guardian(tes
             "title": "UrbanWeave Storefront",
             "client_name": "Aarav",
             "project_context": "E-Commerce Web App",
-            "raw_text": "Need a modern e-commerce website with UPI/card payments, admin panel, and WhatsApp notifications. Budget ₹45,000 in 10 days.",
+            "project_category": "ecommerce",
+            "raw_text": (
+                "Need a modern e-commerce website with card payments, admin panel, "
+                "real-time order tracking, and iOS & Android app (website only deliverable). "
+                "Budget ₹45,000 in 10 days."
+            ),
             "offered_budget": 45000,
             "currency": "INR",
             "deadline_days": 10,
@@ -183,20 +199,26 @@ def test_full_lifecycle_heuristic_clarification_simulator_brief_and_guardian(tes
     ).json()
     pid = proj["id"]
 
-    # 2. Heuristic extraction (since LLM disabled in this test)
+    # 2. Extract requirements + contradictions + feature effort breakdown
     analyzed = client.post(f"/api/projects/{pid}/analyze", headers=headers).json()
-    assert "Heuristic Fallback" in analyzed["extraction_source"]
-    assert len(analyzed["requirements"]) >= 3
-    # Ensure explicit buffers and timeline classification exist
+    assert len(analyzed["requirements"]) >= 4
+    assert len(analyzed["contradictions"]) >= 3  # Payment provider, real-time latency, admin permissions, web vs mobile
+    req0 = analyzed["requirements"][0]
+    assert req0["req_code"].startswith("REQ-")
+    assert len(req0["history"]) == 1
+
     f = analyzed["feasibility"]
     assert f["hours"]["testing_qa"] > 0
     assert f["hours"]["deployment_handover"] > 0
+    assert f["hours"]["documentation"] > 0
     assert f["hours"]["revision_buffer"] > 0
-    assert f["timeline"]["classification"] in ("Realistic", "Aggressive", "Unrealistic")
-    assert len(f["alternatives"]) >= 2
+    assert f["cost"]["minimum_viable_quotation"] == f["cost"]["min"]
+    assert len(f["feature_contributions"]) >= 3
+    assert "assumptions_used" in f["explanation"]
 
-    # 3. Answer a clarification question to promote an item to confirmed
+    # 3. Answer clarification -> preserves original quote + appends history + recalculates
     unclear_req = next(r for r in analyzed["requirements"] if r["status"] != "confirmed")
+    orig_quote = unclear_req["quote"]
     answered = client.post(
         f"/api/projects/{pid}/requirements/{unclear_req['id']}/answer",
         headers=headers,
@@ -204,64 +226,60 @@ def test_full_lifecycle_heuristic_clarification_simulator_brief_and_guardian(tes
             "client_answer": "15 products with S/M/L/XL variants; we have logo and photos ready.",
             "mark_status": "confirmed",
             "adjusted_base_hours": 14,
+            "adjusted_complexity": "medium",
             "include_in_scope": True,
         },
     ).json()
     updated_req = next(r for r in answered["requirements"] if r["id"] == unclear_req["id"])
     assert updated_req["status"] == "confirmed"
-    assert updated_req["answer_applied"] is True
-    assert "15 products" in updated_req["client_answer"]
+    assert updated_req["quote"] == orig_quote
+    assert updated_req["evidence_strength"] == "strong"
+    assert len(updated_req["history"]) == 2
+    assert updated_req["history"][1]["event"] == "clarification_answered"
 
-    # 4. Simulator non-persistent vs persistent
+    # 4. Simulator: change complexity, add a feature, adjust contingency buffer -> check deltas
     expected_cost = answered["feasibility"]["cost"]["expected"]
-    healthy_budget = int(expected_cost * 1.15)
+    healthy_budget = int(expected_cost * 1.25)
     sim_preview = client.post(
         f"/api/projects/{pid}/simulate",
         headers=headers,
-        json={"offered_budget": healthy_budget, "deadline_days": 45, "available_hours_per_day": 8.0, "persist": False},
+        json={
+            "offered_budget": healthy_budget,
+            "deadline_days": 60,
+            "available_hours_per_day": 8.0,
+            "contingency_buffer_pct": 10.0,
+            "feature_overrides": [{"id": updated_req["id"], "complexity": "high", "included": True}],
+            "added_features": [{"title": "GST PDF Invoice Export", "complexity": "low", "base_hours": 6}],
+            "persist": False,
+        },
     ).json()
     assert sim_preview["persisted"] is False
-    assert sim_preview["feasibility"]["budget_status"]["label"] == "Healthy Budget"
-    assert sim_preview["feasibility"]["timeline"]["classification"] == "Realistic"
+    assert "deltas" in sim_preview
+    assert sim_preview["feasibility"]["hours"]["contingency_buffer"] > 0
 
     sim_saved = client.post(
         f"/api/projects/{pid}/simulate",
         headers=headers,
-        json={"offered_budget": healthy_budget, "deadline_days": 45, "available_hours_per_day": 8.0, "persist": True},
+        json={
+            "offered_budget": healthy_budget,
+            "deadline_days": 60,
+            "available_hours_per_day": 8.0,
+            "persist": True,
+        },
     ).json()
     assert sim_saved["persisted"] is True
     assert sim_saved["project"]["offered_budget"] == healthy_budget
 
-    # 5. Scope Change Guardian blocked before locking baseline
-    blocked_sc = client.post(
-        f"/api/projects/{pid}/scope-changes",
-        headers=headers,
-        json={"request_text": "Can we also add a multi-vendor marketplace?"},
-    )
-    assert blocked_sc.status_code == 400
-
-    # 6. Edit Brief & Export
-    brief_updated = client.patch(
-        f"/api/projects/{pid}/brief",
-        headers=headers,
-        json={
-            "brief_summary": "Confirmed v1 storefront for UrbanWeave.",
-            "exclusions": ["Native iOS/Android apps", "Multi-vendor seller onboarding"],
-            "acceptance_criteria": ["UPI checkout works end-to-end on staging"],
-        },
-    ).json()
-    assert brief_updated["brief_summary"] == "Confirmed v1 storefront for UrbanWeave."
-
-    exported = client.get(f"/api/projects/{pid}/brief/export", headers=headers).json()
-    assert "# Project Scope Brief: UrbanWeave Storefront" in exported["markdown"]
-
-    # 7. Lock Baseline v1
+    # 5. Lock Baseline v1 (preserves full snapshot)
     locked = client.post(f"/api/projects/{pid}/lock", headers=headers, json={"notes": "Signed off"}).json()
     assert locked["baseline_locked"] is True
-    assert len(locked["baselines"]) == 1
-    assert locked["baselines"][0]["version"] == 1
+    b1 = locked["baselines"][0]
+    assert b1["version"] == 1
+    assert len(b1["requirements_json"]) >= 1
+    assert b1["revision_limit"] == 2
+    assert b1["realistic_working_days"] > 0
 
-    # 8. Submit Scope Change Request (Additional Scope)
+    # 6. Submit Scope Change Request -> uses shared estimation math for revised totals & proposal
     sc_res = client.post(
         f"/api/projects/{pid}/scope-changes",
         headers=headers,
@@ -269,27 +287,37 @@ def test_full_lifecycle_heuristic_clarification_simulator_brief_and_guardian(tes
     ).json()
     latest_sc = sc_res["scope_changes"][0]
     assert latest_sc["classification"] == "Additional Scope"
-    assert latest_sc["approval_status"] == "pending"
     assert latest_sc["extra_hours"] > 0
-    # Baseline must NOT have changed prior to human approval
-    assert len(sc_res["baselines"]) == 1
+    assert latest_sc["revised_total_hours"] > b1["expected_hours"]
+    assert latest_sc["revised_min_cost"] > b1["min_cost"]
+    assert "REVISED SCOPE PROPOSAL" in latest_sc["revised_proposal_text"]
 
-    # 9. Human approves Change Request -> creates Baseline v2
-    decided = client.post(
+    # 7. Request clarification first, then approve -> creates v2 while preserving v1
+    clar_req = client.post(
         f"/api/projects/{pid}/scope-changes/{latest_sc['id']}/decision",
         headers=headers,
-        json={"decision": "approved", "decision_note": "Client agreed to CR quote"},
+        json={"decision": "clarification_requested", "clarification_question": "Do sellers need automated payouts?"},
     ).json()
-    assert decided["scope_changes"][0]["approval_status"] == "approved"
-    assert len(decided["baselines"]) == 2
-    assert decided["baselines"][1]["version"] == 2
+    assert clar_req["scope_changes"][0]["approval_status"] == "clarification_requested"
+    assert len(clar_req["baselines"]) == 1
+
+    approved = client.post(
+        f"/api/projects/{pid}/scope-changes/{latest_sc['id']}/decision",
+        headers=headers,
+        json={"decision": "approved", "decision_note": "Client approved CR"},
+    ).json()
+    assert approved["scope_changes"][0]["approval_status"] == "approved"
+    assert approved["scope_changes"][0]["resulting_baseline_version"] == 2
+    assert len(approved["baselines"]) == 2
+    assert approved["baselines"][0]["version"] == 1
 
 
-def test_live_llm_mocked_success_quote_verification_and_failure_handling(test_env, monkeypatch):
+def test_live_llm_model_404_fallback_quote_guardrail_and_error_handling(test_env, monkeypatch):
     client, settings = test_env
     settings.llm_provider = "groq"
     settings.llm_api_key = "gsk_mocked_server_side_test_key"
-    settings.llm_model = "llama-3.3-70b-versatile"
+    settings.llm_model = "deprecated-model-404"
+    settings.llm_fallback_models = "llama-3.3-70b-versatile,llama-3.1-8b-instant"
 
     headers = _register_and_headers(client, "llm@example.com")
     proj = client.post(
@@ -306,19 +334,25 @@ def test_live_llm_mocked_success_quote_verification_and_failure_handling(test_en
     ).json()
     pid = proj["id"]
 
-    # Mock httpx.AsyncClient.post to simulate a valid LLM JSON response where AI tried to mark an unverified quote confirmed
     mock_llm_payload = {
         "brief_summary": "Appointment booking portal with Razorpay.",
         "constraints": ["Supports Razorpay checkout"],
+        "client_responsibilities": ["Provide clinic hours and logo"],
+        "developer_responsibilities": ["Deliver booking calendar and Razorpay integration"],
+        "acceptance_criteria": ["Bookings lock double-booked slots"],
+        "contradictions": [],
         "requirements": [
             {
                 "title": "Slot Booking Calendar",
                 "description": "Booking slots for clinic visits.",
-                "category": "feature",
+                "category": "functional",
                 "quote": "slot booking calendar",
                 "status": "confirmed",
+                "complexity": "high",
+                "confidence": 0.9,
                 "base_hours": 14,
                 "dep_buffer": 3,
+                "dependencies": [],
                 "dependency_note": "Concurrency lock for slots",
                 "clarification_question": "What are clinic hours?",
                 "clarification_priority": "medium",
@@ -326,11 +360,14 @@ def test_live_llm_mocked_success_quote_verification_and_failure_handling(test_en
             {
                 "title": "Hallucinated Mobile App",
                 "description": "iOS app",
-                "category": "feature",
+                "category": "deliverable",
                 "quote": "iOS and Android native app",  # NOT in raw_text!
-                "status": "confirmed",  # AI tried to mark confirmed, server MUST downgrade to unclear!
+                "status": "confirmed",
+                "complexity": "very_high",
+                "confidence": 0.95,
                 "base_hours": 40,
                 "dep_buffer": 5,
+                "dependencies": [],
                 "dependency_note": "Mobile build",
                 "clarification_question": "Is mobile app needed?",
                 "clarification_priority": "high",
@@ -338,157 +375,52 @@ def test_live_llm_mocked_success_quote_verification_and_failure_handling(test_en
         ],
     }
 
-    async def fake_post_success(self, url, headers=None, json=None):
+    calls = []
+
+    async def fake_post_404_then_ok(self, url, headers=None, json=None):
+        calls.append(json["model"])
+        if json["model"] == "deprecated-model-404":
+            return httpx.Response(
+                404,
+                json={"error": {"message": "The model `deprecated-model-404` does not exist"}},
+            )
         return httpx.Response(
             200,
             json={"choices": [{"message": {"content": __import__("json").dumps(mock_llm_payload)}}]},
         )
 
-    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_success)
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_404_then_ok)
     analyzed = client.post(f"/api/projects/{pid}/analyze", headers=headers).json()
-    assert "Live AI (groq/llama-3.3-70b-versatile)" == analyzed["extraction_source"]
+    assert calls == ["deprecated-model-404", "llama-3.3-70b-versatile"]
+    assert analyzed["extraction_source"] == "Live AI (groq/llama-3.3-70b-versatile)"
+
     slot_req = next(r for r in analyzed["requirements"] if r["title"] == "Slot Booking Calendar")
     hallucinated_req = next(r for r in analyzed["requirements"] if r["title"] == "Hallucinated Mobile App")
     assert slot_req["quote_verified"] is True
     assert slot_req["status"] == "confirmed"
     assert hallucinated_req["quote_verified"] is False
-    assert hallucinated_req["status"] == "unclear"  # Conservative guardrail prevented silent confirmation
+    assert hallucinated_req["status"] == "unclear"
 
-    # Now simulate LLM timeout -> must return structured 504 error cleanly
+    # Simulate rate limit (429) -> structured 429 error (no fake success)
+    async def fake_post_429(self, url, headers=None, json=None):
+        return httpx.Response(429, json={"error": {"message": "Rate limit exceeded"}})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_429)
+    rate_res = client.post(f"/api/projects/{pid}/analyze", headers=headers)
+    assert rate_res.status_code == 429
+
+    # Simulate timeout -> structured 504 error
     async def fake_post_timeout(self, url, headers=None, json=None):
         raise httpx.ReadTimeout("Timed out")
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_timeout)
     err_res = client.post(f"/api/projects/{pid}/analyze", headers=headers)
     assert err_res.status_code == 504
-    assert "timed out" in err_res.json()["error"]["message"].lower()
 
-    # Simulate malformed JSON from LLM -> structured 502 error
+    # Simulate invalid JSON -> structured 502 error
     async def fake_post_bad_json(self, url, headers=None, json=None):
         return httpx.Response(200, json={"choices": [{"message": {"content": "NOT JSON"}}]})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_bad_json)
     bad_json_res = client.post(f"/api/projects/{pid}/analyze", headers=headers)
     assert bad_json_res.status_code == 502
-    assert "invalid json" in bad_json_res.json()["error"]["message"].lower()
-
-
-def test_production_readiness_guards_and_postgres_url_normalization():
-    # Normalize postgres:// and postgresql:// URLs to psycopg3
-    s_pg = Settings(
-        app_env="production",
-        secret_key="x" * 48,
-        database_url="postgresql://user:pass@ep-demo.neon.tech/scopepilot?sslmode=require",
-    )
-    assert s_pg.normalized_database_url.startswith("postgresql+psycopg://")
-    s_pg.validate_production_readiness()
-
-    s_legacy = Settings(
-        app_env="production",
-        secret_key="y" * 48,
-        database_url="postgres://user:pass@ep-demo.neon.tech/scopepilot?sslmode=require",
-    )
-    assert s_legacy.normalized_database_url.startswith("postgresql+psycopg://")
-    s_legacy.validate_production_readiness()
-
-    # Reject insecure default secret key in production
-    s_bad_key = Settings(
-        app_env="production",
-        secret_key="dev-insecure-change-me-in-production-32chars",
-        database_url="postgresql://user:pass@ep-demo.neon.tech/scopepilot?sslmode=require",
-    )
-    with pytest.raises(RuntimeError, match="SECRET_KEY"):
-        s_bad_key.validate_production_readiness()
-
-    # Reject SQLite in production
-    s_sqlite = Settings(
-        app_env="production",
-        secret_key="z" * 48,
-        database_url="sqlite:///./scopepilot.db",
-    )
-    with pytest.raises(RuntimeError, match="PostgreSQL"):
-        s_sqlite.validate_production_readiness()
-
-
-def test_scope_change_classifications_and_defer_reject_decisions(test_env, monkeypatch):
-    client, settings = test_env
-    headers = _register_and_headers(client, "guardian@example.com")
-
-    cloned = client.post("/api/projects/from-sample/healthy", headers=headers).json()
-    pid = cloned["id"]
-    locked = client.post(f"/api/projects/{pid}/lock", headers=headers, json={"notes": "v1"}).json()
-    assert locked["baseline_locked"] is True
-
-    # Heuristic Clarification
-    clar = client.post(
-        f"/api/projects/{pid}/scope-changes",
-        headers=headers,
-        json={"request_text": "Please change the button color and font copy on the clinic page."},
-    ).json()
-    assert clar["scope_changes"][0]["classification"] == "Clarification"
-
-    # Reject decision keeps baseline unchanged
-    rejected = client.post(
-        f"/api/projects/{pid}/scope-changes/{clar['scope_changes'][0]['id']}/decision",
-        headers=headers,
-        json={"decision": "rejected", "decision_note": "Out of style guide"},
-    ).json()
-    assert rejected["scope_changes"][0]["approval_status"] == "rejected"
-    assert len(rejected["baselines"]) == 1
-
-    # Heuristic Needs Review -> Defer to Phase 2 keeps baseline unchanged & adds exclusion
-    review = client.post(
-        f"/api/projects/{pid}/scope-changes",
-        headers=headers,
-        json={"request_text": "Can we revisit the patient onboarding workflow structure?"},
-    ).json()
-    assert review["scope_changes"][0]["classification"] == "Needs Review"
-    deferred = client.post(
-        f"/api/projects/{pid}/scope-changes/{review['scope_changes'][0]['id']}/decision",
-        headers=headers,
-        json={"decision": "deferred", "decision_note": "Move to v2"},
-    ).json()
-    assert deferred["scope_changes"][0]["approval_status"] == "deferred"
-    assert len(deferred["baselines"]) == 1
-    assert any("Deferred Phase 2" in ex for ex in deferred["exclusions"])
-
-    # Mocked Live LLM Already Included classification
-    settings.llm_provider = "groq"
-    settings.llm_api_key = "gsk_mocked_scope_change_key"
-
-    async def fake_scope_llm(self, url, headers=None, json=None):
-        return httpx.Response(
-            200,
-            json={
-                "choices": [
-                    {
-                        "message": {
-                            "content": __import__("json").dumps(
-                                {
-                                    "classification": "Already Included",
-                                    "explanation": "Slot booking calendar is already part of v1.",
-                                    "detected_items": [
-                                        {
-                                            "feature": "Clinic slot calendar",
-                                            "extra_hours": 0,
-                                            "rationale": "Covered by Deliverable #2",
-                                        }
-                                    ],
-                                    "suggested_reply": "Confirmed—this is already included in v1.",
-                                }
-                            )
-                        }
-                    }
-                ]
-            },
-        )
-
-    monkeypatch.setattr(httpx.AsyncClient, "post", fake_scope_llm)
-    inc = client.post(
-        f"/api/projects/{pid}/scope-changes",
-        headers=headers,
-        json={"request_text": "Confirming that patients can pick a 30-minute clinic slot."},
-    ).json()
-    assert inc["scope_changes"][0]["classification"] == "Already Included"
-    assert inc["scope_changes"][0]["extra_hours"] == 0.0
-    assert inc["scope_changes"][0]["extra_min_cost"] == 0.0

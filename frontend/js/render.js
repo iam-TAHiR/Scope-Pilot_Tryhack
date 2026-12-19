@@ -1,7 +1,7 @@
 /**
  * ScopePilot UI Rendering Module
- * Clean light interface, deep navy typography, muted teal primary actions,
- * plain-language labels, and zero technical AI/model exposure.
+ * Clean light commercial SaaS design, deep navy typography, muted teal actions,
+ * plain-language labels, and full Round 3 evidence, pricing, and scope-impact views.
  */
 (function () {
   const S = () => window.ScopePilotState;
@@ -20,29 +20,19 @@
     const state = S();
     const authBtn = document.getElementById("auth-header-btn");
     const countPill = document.getElementById("project-count-pill");
-    const btnInr = document.getElementById("btn-inr");
-    const btnUsd = document.getElementById("btn-usd");
+    const currSelect = document.getElementById("currency-select");
 
     if (countPill) {
       countPill.textContent = String(state.projectsList.length || 0);
     }
 
     if (authBtn) {
-      if (state.user) {
-        authBtn.textContent = state.user.name.split(" ")[0];
-      } else {
-        authBtn.textContent = "Sign In";
-      }
+      authBtn.textContent = state.user ? state.user.name.split(" ")[0] : "Sign In";
     }
 
     const curr = state.activeProject?.currency || "INR";
-    if (btnInr && btnUsd) {
-      btnInr.className = curr === "INR"
-        ? "px-2.5 py-1.5 rounded-md text-xs font-semibold transition bg-white text-slate-900 shadow-2xs cursor-pointer"
-        : "px-2.5 py-1.5 rounded-md text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer";
-      btnUsd.className = curr === "USD"
-        ? "px-2.5 py-1.5 rounded-md text-xs font-semibold transition bg-white text-slate-900 shadow-2xs cursor-pointer"
-        : "px-2.5 py-1.5 rounded-md text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer";
+    if (currSelect && currSelect.value !== curr) {
+      currSelect.value = curr;
     }
   }
 
@@ -84,33 +74,42 @@
     if (!el) return;
 
     const p = state.activeProject;
-    const f = S().computeLocalFeasibility(p);
+    const f = S().getActiveFeasibility(p);
     const summary = S().getProjectDashboardSummary(p, f);
     const blocks = [];
 
     if (state.lastError) {
       blocks.push(`
         <div class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900">
-          <span>${esc(state.lastError)}</span>
+          <span><strong>Action could not complete:</strong> ${esc(state.lastError)}</span>
           <button onclick="dismissErrorBanner()" class="px-2.5 py-1 rounded-md bg-white border border-rose-200 text-rose-800 font-semibold cursor-pointer">Dismiss</button>
         </div>
       `);
     }
 
-    if (!state.user && !p?.is_sample) {
+    if (!state.user) {
+      const creds = state.systemStatus.demo_credentials;
       blocks.push(`
-        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
-          <div>
-            <strong class="text-slate-900">Sign in to save your work</strong> — or try the demo workspace right away.
+        <div class="rounded-xl border border-teal-200 bg-teal-50/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-800">
+          <div class="space-y-0.5">
+            <div>
+              <strong class="text-slate-900">Judge &amp; Evaluator Demo Access:</strong>
+              Explore preloaded realistic projects and test the full workflow in an isolated demo workspace.
+            </div>
+            ${creds ? `
+              <div class="text-[11px] text-slate-600 font-mono">
+                Demo Credentials — Email: <strong>${esc(creds.email)}</strong> | Password: <strong>${esc(creds.password)}</strong>
+              </div>
+            ` : ""}
           </div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
             ${state.systemStatus.demo_account_enabled ? `
               <button onclick="launchDemoAccount()" class="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold transition cursor-pointer">
-                Try Demo Workspace
+                1-Click Demo Login
               </button>
             ` : ""}
             <button onclick="toggleAuthModal(true)" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold transition cursor-pointer">
-              Sign In
+              Sign In / Register
             </button>
           </div>
         </div>
@@ -130,8 +129,8 @@
       ? `Budget: ${fmt(p.offered_budget, f.currency)} offered vs. ${fmt(f.cost.min, f.currency)}–${fmt(f.cost.max, f.currency)} est.`
       : `Client Budget: ${fmt(p.offered_budget, f.currency)}`;
     const timeText = hasRequirements
-      ? `Timeline: ${f.timeline.classification} (~${f.timeline.realistic_calendar_days} days needed vs. ${p.deadline_days} days)`
-      : `Target Deadline: ${p.deadline_days} days`;
+      ? `Timeline: ${f.timeline.classification.toUpperCase()} (~${f.timeline.total_working_days} working days / ~${f.timeline.realistic_calendar_days} calendar days vs. ${p.deadline_days}d)`
+      : `Target Deadline: ${p.deadline_days} calendar days`;
 
     blocks.push(`
       <div class="rounded-xl border border-slate-200 bg-white px-4 sm:px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -141,6 +140,7 @@
             <span class="px-2 py-0.5 rounded-full border text-[11px] font-semibold ${toneBadge[summary.statusTone]}">
               ${esc(summary.statusLabel)}
             </span>
+            ${state.user?.is_demo ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium">Demo Workspace (Isolated)</span>` : ""}
             <span class="text-xs text-slate-500">• ${esc(summary.pendingLabel)}</span>
           </div>
           <div class="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -206,24 +206,22 @@
     if (!container) return;
 
     const p = state.activeProject;
-    const f = (state.currentStep === 6 && state.simDraft)
-      ? S().computeLocalFeasibility(p, state.simDraft)
-      : S().computeLocalFeasibility(p);
+    const f = S().getActiveFeasibility(p);
 
     switch (state.currentStep) {
       case 1: container.innerHTML = renderStep1(p, f); break;
-      case 2: container.innerHTML = renderStep2(p, f); break;
+      case 2: container.innerHTML = renderStep2(p); break;
       case 3: container.innerHTML = renderStep3(p, f); break;
-      case 4: container.innerHTML = renderStep4(p, f); break;
+      case 4: container.innerHTML = renderStep4(p); break;
       case 5: container.innerHTML = renderStep5(p, f); break;
       case 6: container.innerHTML = renderStep6(p, f); break;
       case 7: container.innerHTML = renderStep7(p, f); break;
-      case 8: container.innerHTML = renderStep8(p, f); break;
+      case 8: container.innerHTML = renderStep8(p); break;
     }
   }
 
   // ---------------------------------------------------------------------------
-  // STEP 1: ENTER CLIENT PROJECT DETAILS
+  // STEP 1: CLIENT PROJECT DETAILS
   // ---------------------------------------------------------------------------
   function renderStep1(p, f) {
     const state = S();
@@ -237,14 +235,13 @@
         <div class="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-5">
           ${isReadOnlySample ? `
             <div class="p-3.5 rounded-lg bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
-              <span>You are viewing a read-only example. Save a copy to edit or enter your own project.</span>
+              <span>You are viewing a read-only example. Save a copy to edit or start a new project.</span>
               <button onclick="cloneActiveSample()" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold cursor-pointer">
                 Save a Copy to Edit
               </button>
             </div>
           ` : ""}
 
-          <!-- Section 1: Who & What -->
           <div class="grid sm:grid-cols-2 gap-4">
             <div>
               <label for="intake-title" class="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -266,19 +263,17 @@
             </div>
           </div>
 
-          <!-- Section 2: Client Message -->
           <div>
             <label for="intake-raw-text" class="block text-xs font-semibold text-slate-700 mb-1.5">
-              Client Request or Message <span class="text-rose-600">*</span>
+              Client Request or Brief <span class="text-rose-600">*</span>
             </label>
             <textarea id="intake-raw-text" rows="5" ${isReadOnlySample ? "disabled" : ""}
               placeholder="Paste the email, WhatsApp message, or project notes from your client..."
               oninput="updateDraftField('raw_text', this.value)"
               class="w-full p-3.5 rounded-lg border border-slate-300 text-sm leading-relaxed bg-slate-50/50 focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:bg-slate-100">${esc(p.raw_text)}</textarea>
-            <p class="text-[11px] text-slate-500 mt-1">We'll extract deliverables, unclear details, and missing items automatically.</p>
+            <p class="text-[11px] text-slate-500 mt-1">We extract requirements with exact client quotes, flag missing details, and detect contradictions.</p>
           </div>
 
-          <!-- Section 3: Budget, Deadline & Rate -->
           <div class="grid sm:grid-cols-3 gap-4">
             <div>
               <label for="intake-budget" class="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -290,14 +285,14 @@
             </div>
             <div>
               <label for="intake-deadline" class="block text-xs font-semibold text-slate-700 mb-1.5">
-                Target Deadline (Days) <span class="text-rose-600">*</span>
+                Target Deadline (Calendar Days) <span class="text-rose-600">*</span>
               </label>
               <input id="intake-deadline" type="number" min="1" max="730" value="${esc(p.deadline_days)}" ${isReadOnlySample ? "disabled" : ""}
                 oninput="updateDraftField('deadline_days', Math.max(1, parseInt(this.value || '1', 10)))"
                 class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:bg-slate-100" />
             </div>
             <div>
-              <label for="intake-tier" class="block text-xs font-semibold text-slate-700 mb-1.5">Your Rate Level</label>
+              <label for="intake-tier" class="block text-xs font-semibold text-slate-700 mb-1.5">Experience Level</label>
               <select id="intake-tier" ${isReadOnlySample ? "disabled" : ""}
                 onchange="updateDraftField('experience_tier', this.value)"
                 class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:bg-slate-100">
@@ -308,22 +303,31 @@
             </div>
           </div>
 
-          <!-- Progressive Disclosure: Optional Settings -->
           <div class="pt-1">
             <button type="button" onclick="toggleAdvancedIntake()" class="text-xs font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1 cursor-pointer">
-              <span>${state.showAdvancedIntake ? "Hide optional settings" : "+ More options (project type, daily hours, custom hourly rate)"}</span>
+              <span>${state.showAdvancedIntake ? "Hide optional settings" : "+ More options (category, daily hours, custom hourly rate, revision limit)"}</span>
             </button>
             ${state.showAdvancedIntake ? `
-              <div class="mt-3 p-4 rounded-lg bg-slate-50 border border-slate-200 grid sm:grid-cols-3 gap-4">
+              <div class="mt-3 p-4 rounded-lg bg-slate-50 border border-slate-200 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label for="intake-context" class="block text-xs font-semibold text-slate-700 mb-1">Project Type (optional)</label>
+                  <label for="intake-category" class="block text-xs font-semibold text-slate-700 mb-1">Project Category</label>
+                  <select id="intake-category" ${isReadOnlySample ? "disabled" : ""}
+                    onchange="updateDraftField('project_category', this.value)"
+                    class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white disabled:bg-slate-100">
+                    ${Object.entries(S().PROJECT_CATEGORIES).map(([k, lbl]) => `
+                      <option value="${k}" ${(p.project_category || "web_app") === k ? "selected" : ""}>${esc(lbl)}</option>
+                    `).join("")}
+                  </select>
+                </div>
+                <div>
+                  <label for="intake-context" class="block text-xs font-semibold text-slate-700 mb-1">Project Notes (optional)</label>
                   <input id="intake-context" type="text" value="${esc(p.project_context)}" ${isReadOnlySample ? "disabled" : ""}
-                    placeholder="e.g., E-Commerce Web App"
+                    placeholder="e.g., D2C Storefront"
                     oninput="updateDraftField('project_context', this.value)"
                     class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white disabled:bg-slate-100" />
                 </div>
                 <div>
-                  <label for="intake-hours-day" class="block text-xs font-semibold text-slate-700 mb-1">Working Hours / Day</label>
+                  <label for="intake-hours-day" class="block text-xs font-semibold text-slate-700 mb-1">Available Hours / Day</label>
                   <input id="intake-hours-day" type="number" min="1" max="16" step="0.5" value="${esc(p.available_hours_per_day)}" ${isReadOnlySample ? "disabled" : ""}
                     oninput="updateDraftField('available_hours_per_day', Math.max(1, Math.min(16, Number(this.value || 6.5))))"
                     class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-white disabled:bg-slate-100" />
@@ -334,16 +338,21 @@
                     oninput="updateDraftField('custom_hourly_rate', this.value ? Math.max(1, Number(this.value)) : null)"
                     class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-white disabled:bg-slate-100" />
                 </div>
+                <div>
+                  <label for="intake-rev-limit" class="block text-xs font-semibold text-slate-700 mb-1">Included Revision Rounds</label>
+                  <input id="intake-rev-limit" type="number" min="0" max="10" value="${esc(p.revision_limit ?? 2)}" ${isReadOnlySample ? "disabled" : ""}
+                    oninput="updateDraftField('revision_limit', Math.max(0, parseInt(this.value || '2', 10)))"
+                    class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-white disabled:bg-slate-100" />
+                </div>
               </div>
             ` : ""}
           </div>
 
-          <!-- Actions -->
           <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2.5">
             ${!isReadOnlySample ? `
               <button onclick="saveProjectOnly()" ${state.busy.saving ? "disabled" : ""}
                 class="px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-50">
-                ${state.busy.saving ? "Saving..." : (p.id ? "Save Draft" : "Save Draft")}
+                ${state.busy.saving ? "Saving..." : "Save Draft"}
               </button>
               <button onclick="saveAndAnalyzeProject()" ${state.busy.analyzing ? "disabled" : ""}
                 class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer disabled:opacity-60">
@@ -364,34 +373,80 @@
   }
 
   // ---------------------------------------------------------------------------
-  // STEP 2: ANALYZE REQUIREMENTS (QUOTE-GROUNDED)
+  // STEP 2: EVIDENCE-GROUNDED REQUIREMENTS, CONTRADICTIONS & DEPENDENCIES
   // ---------------------------------------------------------------------------
   function renderStep2(p) {
+    const state = S();
     const reqs = p.requirements || [];
     const constraints = p.constraints || [];
+    const contradictions = p.contradictions || [];
+
+    const strengthLabel = {
+      strong: { text: "Strong evidence", cls: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+      moderate: { text: "Needs detail", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+      weak: { text: "Weak evidence", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+      none: { text: "Not in brief", cls: "bg-rose-50 text-rose-800 border-rose-200" },
+    };
+
+    const categoryLabels = {
+      functional: "Functional",
+      non_functional: "Non-Functional",
+      feature: "Feature",
+      subfeature: "Subfeature",
+      deliverable: "Deliverable",
+      constraint: "Constraint",
+      integration: "Integration",
+      dependency: "Dependency",
+    };
 
     return `
       <div class="space-y-5">
         <div class="flex flex-wrap items-end justify-between gap-3">
           ${stepHeader(2)}
           ${!p.is_sample && p.id ? `
-            <button onclick="reRunAnalysis()" ${S().busy.analyzing ? "disabled" : ""}
+            <button onclick="reRunAnalysis()" ${state.busy.analyzing ? "disabled" : ""}
               class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition cursor-pointer disabled:opacity-50">
-              ${S().busy.analyzing ? "Analyzing your project requirements..." : "Re-analyze Client Message"}
+              ${state.busy.analyzing ? "Analyzing your project requirements..." : "Re-analyze Client Message"}
             </button>
           ` : ""}
         </div>
 
+        ${contradictions.length > 0 ? `
+          <div class="bg-rose-50/70 border border-rose-200 rounded-xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wide text-rose-900">Contradictions &amp; Risk Conflicts Detected (${contradictions.length})</h3>
+            </div>
+            <div class="grid md:grid-cols-2 gap-3">
+              ${contradictions.map((c) => `
+                <div class="bg-white rounded-lg border border-rose-200 p-3.5 space-y-1.5 text-xs">
+                  <div class="flex items-center justify-between gap-2">
+                    <strong class="text-slate-900">${esc(c.title)}</strong>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${c.severity === "high" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(c.severity || "medium")}</span>
+                  </div>
+                  <p class="text-slate-600">${esc(c.description)}</p>
+                  ${(c.quote_a || c.quote_b) ? `
+                    <div class="text-[11px] font-mono text-slate-500 bg-slate-50 p-2 rounded border border-slate-200">
+                      ${c.quote_a ? `<div>• ${esc(c.quote_a)}</div>` : ""}
+                      ${c.quote_b ? `<div>• ${esc(c.quote_b)}</div>` : ""}
+                    </div>
+                  ` : ""}
+                  ${c.clarification_question ? `<div class="text-teal-800 font-medium">Ask client: ${esc(c.clarification_question)}</div>` : ""}
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
+
         <div class="grid lg:grid-cols-12 gap-5">
           <div class="lg:col-span-4 space-y-4">
             <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
-              <div class="text-xs font-bold text-slate-900">Original Client Message</div>
+              <div class="text-xs font-bold text-slate-900">Original Client Brief</div>
               <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">${esc(p.raw_text || "No client message entered yet.")}</div>
             </div>
 
             ${constraints.length > 0 ? `
               <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-                <div class="text-xs font-bold text-slate-900">Key Constraints Mentioned</div>
+                <div class="text-xs font-bold text-slate-900">Constraints &amp; Deadlines Detected</div>
                 <ul class="space-y-1 text-xs text-slate-600 list-disc pl-4">
                   ${constraints.map((c) => `<li>${esc(c)}</li>`).join("")}
                 </ul>
@@ -403,7 +458,7 @@
             ${reqs.length === 0 ? `
               <div class="bg-white rounded-xl border border-slate-200 p-8 text-center space-y-3">
                 <div class="text-sm font-bold text-slate-900">No requirements extracted yet</div>
-                <p class="text-xs text-slate-500">Go back to Project Details and click "Analyze Requirements".</p>
+                <p class="text-xs text-slate-500">Return to Project Details and click "Analyze Requirements".</p>
                 <button onclick="goToStep(1)" class="px-4 py-2 rounded-lg bg-teal-600 text-white text-xs font-semibold cursor-pointer">Go to Project Details</button>
               </div>
             ` : reqs.map((req, idx) => {
@@ -413,23 +468,87 @@
                   ? "bg-rose-50 text-rose-800 border-rose-200"
                   : "bg-amber-50 text-amber-800 border-amber-200";
               const statusLabel = req.status === "confirmed" ? "Confirmed" : req.status === "missing" ? "Missing" : "Unclear";
+              const ev = strengthLabel[req.evidence_strength || "moderate"] || strengthLabel.moderate;
+              const isExpanded = state.expandedReqIds.has(req.id);
+              const bd = req.effort_breakdown || {};
+              const deps = req.dependencies || [];
+              const hist = req.history || [];
+
               return `
-                <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
                   <div class="flex flex-wrap items-start justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-xs font-mono text-slate-400">${idx + 1}.</span>
+                      <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">${esc(req.req_code || `REQ-${idx + 1}`)}</span>
                       <h3 class="font-semibold text-sm text-slate-900">${esc(req.title)}</h3>
                       <span class="text-[11px] font-medium px-2 py-0.5 rounded-full border ${stBadge}">${statusLabel}</span>
+                      <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${esc(categoryLabels[req.category] || req.category || "Feature")}</span>
+                      <span class="text-[10px] font-medium px-2 py-0.5 rounded-full border ${ev.cls}">${ev.text}</span>
                     </div>
                     <span class="font-mono text-xs text-slate-600">
                       ~${req.base_hours}h build + ${req.dep_buffer}h setup
                     </span>
                   </div>
-                  <div class="text-xs bg-slate-50 border-l-2 border-teal-500 px-3 py-1.5 text-slate-700">
-                    <span class="text-slate-500">Client quote:</span> ${esc(req.quote)}
-                    ${req.quote_verified ? `<span class="ml-2 text-[11px] text-emerald-700 font-medium">✓ Matched</span>` : ""}
+
+                  <div class="text-xs bg-slate-50 border-l-2 border-teal-500 px-3 py-2 text-slate-700">
+                    <span class="text-slate-500">Supporting quotation:</span> ${esc(req.quote)}
+                    ${req.quote_verified
+                      ? `<span class="ml-2 text-[11px] text-emerald-700 font-semibold">✓ Verified in source text</span>`
+                      : (req.status === "missing" ? "" : `<span class="ml-2 text-[11px] text-amber-700">Unverified quote</span>`)
+                    }
                   </div>
-                  ${req.dependency_note ? `<div class="text-xs text-slate-600">${esc(req.dependency_note)}</div>` : ""}
+
+                  ${req.client_answer ? `
+                    <div class="text-xs bg-emerald-50/60 border-l-2 border-emerald-500 px-3 py-1.5 text-emerald-950">
+                      <strong>Client clarification reply:</strong> ${esc(req.client_answer)}
+                    </div>
+                  ` : ""}
+
+                  ${deps.length > 0 ? `
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                      <span class="font-semibold">Depends on:</span>
+                      ${deps.map((d) => `<span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">${esc(d)}</span>`).join("")}
+                    </div>
+                  ` : ""}
+
+                  <div class="flex items-center justify-between pt-1">
+                    <span class="text-xs text-slate-500">${esc(req.dependency_note)}</span>
+                    <button type="button" onclick="toggleReqDetails('${esc(req.id)}')" class="text-xs font-semibold text-teal-700 hover:text-teal-800 shrink-0 ml-2 cursor-pointer">
+                      ${isExpanded ? "Hide evidence &amp; history" : "Inspect evidence &amp; breakdown"}
+                    </button>
+                  </div>
+
+                  ${isExpanded ? `
+                    <div class="pt-3 border-t border-slate-200 space-y-2.5 text-xs bg-slate-50/70 p-3 rounded-lg">
+                      ${req.description ? `<div><strong class="text-slate-800">Description:</strong> <span class="text-slate-600">${esc(req.description)}</span></div>` : ""}
+                      <div class="flex flex-wrap gap-3 text-slate-600">
+                        <span><strong>Complexity:</strong> ${esc(req.complexity || "medium")}</span>
+                        <span><strong>Evidence confidence:</strong> ${Math.round((req.confidence || 0.6) * 100)}%</span>
+                        ${req.clarification_question ? `<span><strong>Clarification needed:</strong> ${esc(req.clarification_question)}</span>` : ""}
+                      </div>
+                      ${Object.keys(bd).length > 0 ? `
+                        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1">
+                          ${Object.entries(bd).map(([k, v]) => `
+                            <div class="bg-white border border-slate-200 rounded p-1.5 text-center">
+                              <div class="text-[10px] text-slate-500 capitalize">${esc(k)}</div>
+                              <div class="font-mono font-semibold text-slate-800">${v}h</div>
+                            </div>
+                          `).join("")}
+                        </div>
+                      ` : ""}
+                      ${hist.length > 0 ? `
+                        <div class="space-y-1 pt-1">
+                          <div class="font-semibold text-slate-700">Evidence &amp; Status History:</div>
+                          ${hist.map((h) => `
+                            <div class="text-[11px] text-slate-600 bg-white border border-slate-200 rounded px-2.5 py-1.5">
+                              <strong class="capitalize">${esc(String(h.event || "update").replace("_", " "))}</strong>:
+                              ${h.previous_status ? `${esc(h.previous_status)} → ${esc(h.new_status)}` : esc(h.status || "")}
+                              ${h.evidence ? ` — "${esc(h.evidence)}"` : ""}
+                            </div>
+                          `).join("")}
+                        </div>
+                      ` : ""}
+                    </div>
+                  ` : ""}
                 </div>
               `;
             }).join("")}
@@ -455,25 +574,33 @@
       <div class="space-y-5">
         ${stepHeader(3)}
 
-        <!-- Simple 3-count summary -->
         <div class="grid grid-cols-3 gap-3">
           <div class="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between">
-            <span class="text-xs font-semibold text-emerald-800">Confirmed</span>
+            <div>
+              <div class="text-xs font-semibold text-emerald-800">Confirmed</div>
+              <div class="text-[11px] text-slate-500 hidden sm:block">Explicitly stated in brief</div>
+            </div>
             <span class="text-lg font-bold font-mono text-emerald-700">${f.counts.confirmed}</span>
           </div>
           <div class="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between">
-            <span class="text-xs font-semibold text-amber-800">Unclear</span>
+            <div>
+              <div class="text-xs font-semibold text-amber-800">Unclear</div>
+              <div class="text-[11px] text-slate-500 hidden sm:block">Needs more detail</div>
+            </div>
             <span class="text-lg font-bold font-mono text-amber-700">${f.counts.unclear}</span>
           </div>
           <div class="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between">
-            <span class="text-xs font-semibold text-rose-800">Missing</span>
+            <div>
+              <div class="text-xs font-semibold text-rose-800">Missing</div>
+              <div class="text-[11px] text-slate-500 hidden sm:block">Required but omitted</div>
+            </div>
             <span class="text-lg font-bold font-mono text-rose-700">${f.counts.missing}</span>
           </div>
         </div>
 
         <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
-            <span class="text-xs text-slate-600">Click any status pill to change between Confirmed, Unclear, or Missing, or adjust estimated hours.</span>
+            <span class="text-xs text-slate-600">Click any status pill to reclassify, adjust complexity or hours, or add missed items below.</span>
             ${readOnly ? `<span class="text-xs font-medium text-amber-700">${p.is_sample ? "Save a copy to edit" : "Save project in Step 1 to edit"}</span>` : ""}
           </div>
 
@@ -487,22 +614,29 @@
                   <div class="space-y-1 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                       <button ${readOnly ? "disabled" : ""} onclick="cycleRequirementStatus('${esc(req.id)}')"
-                        title="Click to change status"
                         class="px-2.5 py-0.5 rounded-full border text-xs font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${st.cls}">
                         ${st.label} ↻
                       </button>
+                      <span class="text-[11px] font-mono text-slate-400">${esc(req.req_code || "")}</span>
                       <span class="font-semibold text-sm text-slate-900">${esc(req.title)}</span>
                     </div>
                     <p class="text-xs text-slate-500">${esc(req.dependency_note)}</p>
                   </div>
 
                   <div class="flex flex-wrap items-center gap-2 shrink-0">
-                    <div class="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden" title="Build hours">
+                    <select ${readOnly ? "disabled" : ""} onchange="updateRequirementComplexity('${esc(req.id)}', this.value)"
+                      aria-label="Complexity" class="px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white disabled:opacity-60">
+                      <option value="low" ${req.complexity === "low" ? "selected" : ""}>Low</option>
+                      <option value="medium" ${(req.complexity || "medium") === "medium" ? "selected" : ""}>Medium</option>
+                      <option value="high" ${req.complexity === "high" ? "selected" : ""}>High</option>
+                      <option value="very_high" ${req.complexity === "very_high" ? "selected" : ""}>Very High</option>
+                    </select>
+                    <div class="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
                       <button ${readOnly ? "disabled" : ""} onclick="adjustRequirementHours('${esc(req.id)}', -2)" class="px-2.5 py-1 text-xs font-bold hover:bg-slate-100 text-slate-700 cursor-pointer disabled:opacity-40">−</button>
                       <span class="px-2.5 py-1 text-xs font-mono text-slate-900">${req.base_hours}h build</span>
                       <button ${readOnly ? "disabled" : ""} onclick="adjustRequirementHours('${esc(req.id)}', 2)" class="px-2.5 py-1 text-xs font-bold hover:bg-slate-100 text-slate-700 cursor-pointer disabled:opacity-40">+</button>
                     </div>
-                    <div class="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden" title="Setup & integration hours">
+                    <div class="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
                       <button ${readOnly ? "disabled" : ""} onclick="adjustRequirementBuffer('${esc(req.id)}', -1)" class="px-2 py-1 text-xs font-bold hover:bg-slate-100 text-slate-700 cursor-pointer disabled:opacity-40">−</button>
                       <span class="px-2 py-1 text-xs font-mono text-slate-600">+${req.dep_buffer}h setup</span>
                       <button ${readOnly ? "disabled" : ""} onclick="adjustRequirementBuffer('${esc(req.id)}', 1)" class="px-2 py-1 text-xs font-bold hover:bg-slate-100 text-slate-700 cursor-pointer disabled:opacity-40">+</button>
@@ -521,15 +655,21 @@
 
           ${!readOnly ? `
             <div class="p-4 sm:px-5 bg-slate-50 border-t border-slate-200 space-y-2">
-              <div class="text-xs font-semibold text-slate-700">Add a missed item</div>
+              <div class="text-xs font-semibold text-slate-700">Add a missed requirement</div>
               <div class="grid sm:grid-cols-12 gap-2">
-                <input id="new-req-title" type="text" placeholder="Feature or deliverable name"
-                  class="sm:col-span-5 px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
-                <input id="new-req-dep" type="text" placeholder="Notes (optional)"
+                <input id="new-req-title" type="text" placeholder="Requirement or deliverable name"
+                  class="sm:col-span-4 px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+                <input id="new-req-dep" type="text" placeholder="Dependency or notes (optional)"
                   class="sm:col-span-3 px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+                <select id="new-req-complexity" aria-label="Complexity" class="sm:col-span-2 px-2 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                  <option value="very_high">Very High</option>
+                </select>
                 <input id="new-req-hours" type="number" value="8" min="1" max="300" aria-label="Estimated hours"
                   class="sm:col-span-1 px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-mono bg-white" />
-                <select id="new-req-status" aria-label="Status" class="sm:col-span-2 px-2.5 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                <select id="new-req-status" aria-label="Status" class="sm:col-span-1 px-2 py-2 rounded-lg border border-slate-300 text-xs bg-white">
                   <option value="confirmed">Confirmed</option>
                   <option value="unclear">Unclear</option>
                   <option value="missing">Missing</option>
@@ -546,12 +686,13 @@
   }
 
   // ---------------------------------------------------------------------------
-  // STEP 4: ASK CLIENT CLARIFICATION QUESTIONS
+  // STEP 4: INTELLIGENT CLARIFICATION INTERVIEW
   // ---------------------------------------------------------------------------
   function renderStep4(p) {
     const reqs = p.requirements || [];
     const unresolved = reqs.filter((r) => r.status === "unclear" || r.status === "missing");
     const answered = reqs.filter((r) => r.client_answer);
+    const contradictions = p.contradictions || [];
     const readOnly = Boolean(p.is_sample || !p.id);
 
     const priorityRank = { high: 0, medium: 1, low: 2 };
@@ -559,12 +700,17 @@
       (a, b) => (priorityRank[a.clarification_priority] ?? 1) - (priorityRank[b.clarification_priority] ?? 1)
     );
 
+    const questionLines = [
+      ...contradictions.filter((c) => c.clarification_question).map((c) => `[Conflict: ${c.title}] ${c.clarification_question}`),
+      ...sortedUnresolved.map((r) => `${r.title}: ${r.clarification_question}`),
+    ];
+
     const firstName = (p.client_name || "there").split(" ")[0];
-    const clientMsg = `Hi ${firstName},\n\nThanks for sharing the details for ${p.title || "your project"}. Before I finalize the timeline and quote, could you clarify ${sortedUnresolved.length || "these"} quick points?\n\n` +
-      (sortedUnresolved.length > 0
-        ? sortedUnresolved.map((r, i) => `${i + 1}. ${r.title}: ${r.clarification_question}`).join("\n")
+    const clientMsg = `Hi ${firstName},\n\nThanks for sharing the details for ${p.title || "your project"}. Before I finalize the timeline and quotation, could you clarify ${questionLines.length || "these"} quick points?\n\n` +
+      (questionLines.length > 0
+        ? questionLines.map((q, i) => `${i + 1}. ${q}`).join("\n")
         : "Everything is confirmed! I am ready to send the final project brief.") +
-      `\n\nOnce confirmed, I'll share the finalized deliverables list and schedule.`;
+      `\n\nOnce confirmed, I'll share the finalized deliverables list and delivery schedule.`;
 
     return `
       <div class="space-y-5">
@@ -581,12 +727,13 @@
               return `
                 <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-sm font-semibold text-slate-900">${idx + 1}. ${esc(r.title)}</span>
+                    <span class="text-sm font-semibold text-slate-900">${idx + 1}. ${esc(r.req_code || "")} ${esc(r.title)}</span>
                     <span class="text-[11px] font-medium px-2 py-0.5 rounded-full border ${prioCls}">
                       ${r.clarification_priority === "high" ? "High impact" : r.clarification_priority === "low" ? "Low impact" : "Medium impact"}
                     </span>
                   </div>
                   <p class="text-xs text-slate-800">${esc(r.clarification_question)}</p>
+                  <div class="text-[11px] text-slate-500">Original quote: ${esc(r.quote)}</div>
 
                   ${!readOnly ? `
                     <div class="pt-2 border-t border-slate-100 space-y-2">
@@ -606,7 +753,7 @@
                         </div>
                         <button onclick="submitClarificationAnswer('${esc(r.id)}')"
                           class="px-3.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition cursor-pointer">
-                          Save Answer
+                          Save Answer &amp; Recalculate
                         </button>
                       </div>
                     </div>
@@ -618,17 +765,21 @@
             }).join("") : `
               <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-6 text-center space-y-1">
                 <div class="text-sm font-bold text-emerald-900">All questions resolved</div>
-                <p class="text-xs text-emerald-800">Every requirement is confirmed. You can now review your budget, timeline, and final brief.</p>
+                <p class="text-xs text-emerald-800">Every requirement is confirmed and updated estimates are ready.</p>
               </div>
             `}
 
             ${answered.length > 0 ? `
               <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
-                <div class="text-xs font-bold text-slate-900">Saved Client Replies (${answered.length})</div>
+                <div class="text-xs font-bold text-slate-900">Recorded Client Replies &amp; Preserved Evidence (${answered.length})</div>
                 ${answered.map((r) => `
                   <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                    <div class="font-semibold text-slate-900">${esc(r.title)}</div>
-                    <div class="text-teal-900"><strong>Reply:</strong> ${esc(r.client_answer)}</div>
+                    <div class="flex items-center justify-between">
+                      <strong class="text-slate-900">${esc(r.req_code || "")} ${esc(r.title)}</strong>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 uppercase">${esc(r.status)}</span>
+                    </div>
+                    <div class="text-slate-500">Original quote: ${esc(r.quote)}</div>
+                    <div class="text-teal-900"><strong>Client Reply:</strong> ${esc(r.client_answer)}</div>
                   </div>
                 `).join("")}
               </div>
@@ -645,7 +796,7 @@
             </div>
             <textarea id="client-msg-preview" rows="12"
               class="w-full p-3 rounded-lg border border-slate-300 bg-slate-50 text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500">${esc(clientMsg)}</textarea>
-            <p class="text-[11px] text-slate-500">Copy this into WhatsApp or email, then save your client's answers on the left.</p>
+            <p class="text-[11px] text-slate-500">Copy this into WhatsApp or email, then save your client's answers to update statuses and effort.</p>
           </div>
         </div>
       </div>
@@ -653,10 +804,9 @@
   }
 
   // ---------------------------------------------------------------------------
-  // STEP 5: EVALUATE BUDGET & TIMELINE
+  // STEP 5: PRICING INTELLIGENCE, TIMELINE FEASIBILITY & EXPLAINABILITY
   // ---------------------------------------------------------------------------
   function renderStep5(p, f) {
-    const state = S();
     const toneBox = {
       emerald: "bg-emerald-50/70 border-emerald-200 text-emerald-950",
       amber: "bg-amber-50/70 border-amber-200 text-amber-950",
@@ -669,151 +819,211 @@
     };
 
     const readOnly = Boolean(p.is_sample || !p.id);
+    const contribs = f.feature_contributions || [];
+    const exp = f.explanation || {};
+    const costBd = f.cost.breakdown || {};
+    const diff = f.cost.budget_difference ?? 0;
 
     return `
       <div class="space-y-5">
         ${stepHeader(5)}
 
-        <!-- Clear Answers to Budget & Timeline -->
+        <!-- Top 3 Summary Cards -->
         <div class="grid md:grid-cols-3 gap-4">
           <div class="rounded-xl border p-5 space-y-2 ${toneBox[f.budget_status.tone]}">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold uppercase tracking-wide opacity-80">Budget Check</span>
+              <span class="text-xs font-semibold uppercase tracking-wide opacity-80">Suggested Quotation</span>
               <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${tonePill[f.budget_status.tone]}">${esc(f.budget_status.label)}</span>
             </div>
             <div class="text-xl sm:text-2xl font-bold font-mono">
               ${fmt(f.cost.min, f.currency)} – ${fmt(f.cost.max, f.currency)}
             </div>
-            <div class="text-xs">
-              Client offered: <strong>${fmt(f.cost.offered_budget, f.currency)}</strong>
+            <div class="text-xs space-y-0.5">
+              <div>Minimum viable: <strong>${fmt(f.cost.minimum_viable_quotation ?? f.cost.min, f.currency)}</strong></div>
+              <div>Client offered: <strong>${fmt(f.cost.offered_budget, f.currency)}</strong> (${diff >= 0 ? `+${fmt(diff, f.currency)} surplus` : `${fmt(diff, f.currency)} shortfall`})</div>
             </div>
-            <p class="text-xs opacity-90 pt-1">${esc(f.budget_status.desc)}</p>
           </div>
 
           <div class="rounded-xl border p-5 space-y-2 ${toneBox[f.timeline.tone]}">
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-semibold uppercase tracking-wide opacity-80">Timeline Check</span>
-              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${tonePill[f.timeline.tone]}">${esc(f.timeline.classification)}</span>
+              <span class="text-xs font-semibold uppercase tracking-wide opacity-80">Timeline Feasibility</span>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${tonePill[f.timeline.tone]}">${esc(f.timeline.classification.toUpperCase())}</span>
             </div>
             <div class="text-xl sm:text-2xl font-bold font-mono">
-              ~${f.timeline.realistic_calendar_days} Calendar Days
+              ~${f.timeline.total_working_days} Working Days
             </div>
-            <div class="text-xs">
-              Client asked for: <strong>${f.timeline.requested_days} Days</strong>
+            <div class="text-xs space-y-0.5">
+              <div>Calendar span: <strong>~${f.timeline.realistic_calendar_days} calendar days</strong> vs. ${f.timeline.requested_days}d requested</div>
+              <div>Capacity: ${f.assumptions.available_hours_per_day}h/day (${f.assumptions.available_hours_per_week}h/week)</div>
             </div>
             <p class="text-xs opacity-90 pt-1">${esc(f.timeline.reason)}</p>
           </div>
 
           <div class="rounded-xl border border-slate-200 bg-white p-5 space-y-2.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Deal Health</span>
+              <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Deal Readiness</span>
               <span class="text-xs font-mono font-bold text-slate-900">${f.deal_score}/100</span>
             </div>
             <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
               <div class="h-full rounded-full ${f.deal_score >= 75 ? "bg-emerald-500" : f.deal_score >= 50 ? "bg-amber-500" : "bg-rose-500"}" style="width: ${f.deal_score}%"></div>
             </div>
-            <div class="text-xs text-slate-600 pt-1">
-              Total estimated effort: <strong>${f.hours.min}–${f.hours.max} hours</strong> (based on ${f.assumptions.available_hours_per_day}h/day).
+            <div class="text-xs text-slate-600 pt-1 space-y-1">
+              <div>Effort range: <strong>${f.hours.min}–${f.hours.max} hours</strong> (expected ${f.hours.expected}h)</div>
+              <div>Category: <strong>${esc(f.project_category_label || "Web Application")}</strong></div>
             </div>
           </div>
         </div>
 
-        <!-- Hourly Rate & Expandable Hours Breakdown -->
-        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 class="text-sm font-bold text-slate-900">How This Estimate Was Calculated</h3>
-              <p class="text-xs text-slate-500">
-                Includes build time, integration setup, testing (15%), deployment, revisions (10%), and buffer for unclear items—at <strong>${fmt(f.assumptions.hourly_rate, f.currency)}/hr</strong>.
-              </p>
+        <!-- Feature-Level Effort & Cost Breakdown -->
+        <div class="grid lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="text-sm font-bold text-slate-900">Feature Effort &amp; Cost Contribution</h3>
+              <span class="text-xs text-slate-500">${contribs.length} included item(s)</span>
             </div>
-            <button onclick="toggleCostBreakdown()" class="text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer">
-              ${state.showCostBreakdown ? "Hide details" : "Show full hour breakdown"}
-            </button>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th class="px-4 py-2.5 font-semibold">Feature</th>
+                    <th class="px-3 py-2.5 font-semibold">Complexity</th>
+                    <th class="px-3 py-2.5 font-semibold">Build + Setup</th>
+                    <th class="px-3 py-2.5 font-semibold text-right">Share</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200">
+                  ${contribs.length === 0 ? `
+                    <tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">No features included yet.</td></tr>
+                  ` : contribs.map((fc) => `
+                    <tr>
+                      <td class="px-4 py-2.5">
+                        <div class="font-semibold text-slate-900">${esc(fc.req_code)} ${esc(fc.title)}</div>
+                      </td>
+                      <td class="px-3 py-2.5 capitalize text-slate-600">${esc(fc.complexity)}</td>
+                      <td class="px-3 py-2.5 font-mono text-slate-700">${fc.dev_hours}h + ${fc.integration_hours}h</td>
+                      <td class="px-3 py-2.5 text-right font-mono text-slate-900">${fmt(fc.estimated_cost_share, f.currency)} (${fc.share_pct}%)</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
           </div>
 
-          ${state.showCostBreakdown ? `
-            <div class="rounded-lg border border-slate-200 bg-slate-50 divide-y divide-slate-200 text-xs">
-              <div class="px-4 py-2 flex justify-between"><span>Core build hours (${f.counts.active} included items)</span><strong class="font-mono">${f.hours.base_dev} hrs</strong></div>
-              <div class="px-4 py-2 flex justify-between"><span>Setup &amp; integration hours</span><strong class="font-mono">+${f.hours.integration_buffer} hrs</strong></div>
-              <div class="px-4 py-2 flex justify-between"><span>Testing &amp; bug fixes (15%)</span><strong class="font-mono">+${f.hours.testing_qa} hrs</strong></div>
-              <div class="px-4 py-2 flex justify-between"><span>Launch &amp; handover</span><strong class="font-mono">+${f.hours.deployment_handover} hrs</strong></div>
-              <div class="px-4 py-2 flex justify-between"><span>Client revision allowance (10%)</span><strong class="font-mono">+${f.hours.revision_buffer} hrs</strong></div>
-              <div class="px-4 py-2 flex justify-between"><span>Uncertainty buffer (${f.counts.active_unconfirmed} unclear/missing items)</span><strong class="font-mono">×${f.hours.ambiguity_multiplier.toFixed(2)}</strong></div>
-              <div class="px-4 py-2.5 flex justify-between bg-white font-bold text-slate-900">
-                <span>Estimated total range</span>
-                <span class="font-mono">${f.hours.min}–${f.hours.max} hrs</span>
+          <!-- Effort & Cost Totals + Rate Configuration -->
+          <div class="lg:col-span-5 space-y-4">
+            <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900">Effort &amp; Cost Breakdown</h3>
+                <span class="text-[11px] font-mono text-slate-600">${fmt(f.assumptions.hourly_rate, f.currency)}/hr</span>
               </div>
-            </div>
-          ` : ""}
+              <div class="rounded-lg border border-slate-200 bg-slate-50 divide-y divide-slate-200 text-xs">
+                <div class="px-3.5 py-2 flex justify-between"><span>Core development</span><strong class="font-mono">${f.hours.base_dev}h (${fmt(costBd.development || 0, f.currency)})</strong></div>
+                <div class="px-3.5 py-2 flex justify-between"><span>Integrations (deduplicated ${f.hours.shared_infra_deduction || 0}h shared)</span><strong class="font-mono">+${f.hours.integration_buffer}h (${fmt(costBd.integration || 0, f.currency)})</strong></div>
+                <div class="px-3.5 py-2 flex justify-between"><span>Testing &amp; QA (15%)</span><strong class="font-mono">+${f.hours.testing_qa}h (${fmt(costBd.testing_qa || 0, f.currency)})</strong></div>
+                <div class="px-3.5 py-2 flex justify-between"><span>Deployment &amp; documentation</span><strong class="font-mono">+${(f.hours.deployment_handover || 0) + (f.hours.documentation || 0)}h (${fmt(costBd.deployment_docs || 0, f.currency)})</strong></div>
+                <div class="px-3.5 py-2 flex justify-between"><span>Revisions (${f.assumptions.revision_buffer_pct}%) &amp; contingency (${f.assumptions.contingency_buffer_pct}%)</span><strong class="font-mono">+${(f.hours.revision_buffer || 0) + (f.hours.contingency_buffer || 0)}h (${fmt(costBd.revisions_contingency || 0, f.currency)})</strong></div>
+                <div class="px-3.5 py-2 flex justify-between"><span>Uncertainty buffer (${f.counts.active_unconfirmed || 0} unconfirmed)</span><strong class="font-mono">×${f.hours.ambiguity_multiplier.toFixed(2)}</strong></div>
+              </div>
+              <p class="text-[11px] text-slate-500">
+                ${esc(f.benchmark.note || "Illustrative reference benchmark — override with your actual hourly rate.")}
+              </p>
 
-          ${!readOnly ? `
-            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-slate-700">Rate level:</span>
-                ${Object.entries(f.benchmark.tiers).map(([key, t]) => `
-                  <button onclick="selectExperienceTier('${key}')"
-                    class="px-2.5 py-1 rounded-lg border transition cursor-pointer ${p.experience_tier === key ? "bg-teal-600 text-white border-teal-600 font-semibold" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}">
-                    ${esc(t.label.split(" ")[0])} (${fmt(t.rate, f.currency)}/hr)
-                  </button>
-                `).join("")}
-              </div>
-              <div class="flex items-center gap-2">
-                <input id="custom-rate-input" type="number" min="1" placeholder="Custom ${esc(f.currency_symbol)}/hr" value="${p.custom_hourly_rate ?? ""}"
-                  class="w-32 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono bg-white" />
-                <button onclick="applyCustomHourlyRate()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">Use Custom</button>
-                ${p.custom_hourly_rate ? `<button onclick="clearCustomHourlyRate()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-600 cursor-pointer">Reset</button>` : ""}
-              </div>
+              ${!readOnly ? `
+                <div class="pt-2 border-t border-slate-100 space-y-2 text-xs">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    ${Object.entries(f.benchmark.tiers).map(([key, t]) => `
+                      <button onclick="selectExperienceTier('${key}')"
+                        class="px-2.5 py-1 rounded-lg border transition cursor-pointer ${p.experience_tier === key ? "bg-teal-600 text-white border-teal-600 font-semibold" : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"}">
+                        ${esc(t.label.split(" ")[0])} (${fmt(t.rate, f.currency)}/hr)
+                      </button>
+                    `).join("")}
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <input id="custom-rate-input" type="number" min="1" placeholder="Custom ${esc(f.currency_symbol)}/hr" value="${p.custom_hourly_rate ?? ""}"
+                      class="w-32 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono bg-white" />
+                    <button onclick="applyCustomHourlyRate()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer">Use Custom Rate</button>
+                    ${p.custom_hourly_rate ? `<button onclick="clearCustomHourlyRate()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs text-slate-600 cursor-pointer">Reset</button>` : ""}
+                  </div>
+                </div>
+              ` : ""}
             </div>
-          ` : ""}
+          </div>
+        </div>
+
+        <!-- Explainability Summary -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs">
+          <h3 class="text-sm font-bold text-slate-900">Why These Numbers? (Assumptions &amp; Impact)</h3>
+          <div class="grid md:grid-cols-2 gap-4 text-slate-700">
+            <div class="space-y-1.5">
+              <div class="font-semibold text-slate-900">Assumptions Used</div>
+              <ul class="list-disc pl-4 space-y-1">
+                ${(exp.assumptions_used || []).map((a) => `<li>${esc(a)}</li>`).join("")}
+              </ul>
+            </div>
+            <div class="space-y-2">
+              <div><strong class="text-slate-900">Integration &amp; Testing Effect:</strong> ${esc(exp.integration_and_testing_impact || "")}</div>
+              <div><strong class="text-slate-900">Budget Assessment:</strong> ${esc(exp.under_budget_impact || "")}</div>
+            </div>
+          </div>
         </div>
       </div>
     `;
   }
 
   // ---------------------------------------------------------------------------
-  // STEP 6: SIMULATE CHANGES TO THE PROJECT
+  // STEP 6: PROJECT REALITY SIMULATOR (SHARED BACKEND ENGINE)
   // ---------------------------------------------------------------------------
-  function renderSimOutcomeCard(f, sim) {
-    const toneText = {
-      emerald: "text-emerald-700",
-      amber: "text-amber-700",
-      rose: "text-rose-700",
-    };
+  function renderSimComparisonCard(orig, sim, curr) {
+    const toneText = { emerald: "text-emerald-700", amber: "text-amber-700", rose: "text-rose-700", slate: "text-slate-600" };
+    const hDelta = sim.hours.expected - orig.hours.expected;
+    const minCDelta = sim.cost.min - orig.cost.min;
+    const wDelta = sim.timeline.total_working_days - orig.timeline.total_working_days;
+    const sDelta = sim.deal_score - orig.deal_score;
+
+    const fmtDelta = (val, suffix = "") => (val === 0 ? "No change" : `${val > 0 ? "+" : ""}${val}${suffix}`);
+    const fmtCostDelta = (val) => (val === 0 ? "No change" : `${val > 0 ? "+" : ""}${fmt(val, curr)}`);
+
     return `
       <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Updated Result</span>
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${f.deal_score >= 75 ? "bg-emerald-100 text-emerald-800" : f.deal_score >= 50 ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}">
-            Score: ${f.deal_score}/100
+          <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Original vs. Simulated</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${sim.deal_score >= 75 ? "bg-emerald-100 text-emerald-800" : sim.deal_score >= 50 ? "bg-amber-100 text-amber-800" : "bg-rose-100 text-rose-800"}">
+            Score: ${sim.deal_score}/100 (${fmtDelta(sDelta)})
           </span>
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
-            <div class="text-[11px] text-slate-500">Estimated Cost</div>
-            <div class="text-sm font-bold font-mono text-slate-900 mt-0.5">${fmt(f.cost.min, f.currency)} – ${fmt(f.cost.max, f.currency)}</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Target: ${fmt(sim.offered_budget, f.currency)}</div>
+        <div class="grid grid-cols-2 gap-3 text-xs">
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
+            <div class="text-[11px] text-slate-500">Original Estimate</div>
+            <div class="font-bold font-mono text-slate-900">${fmt(orig.cost.min, curr)} – ${fmt(orig.cost.max, curr)}</div>
+            <div class="text-[11px] text-slate-600">${orig.hours.expected}h • ~${orig.timeline.total_working_days} working days</div>
           </div>
-          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
-            <div class="text-[11px] text-slate-500">Realistic Timeline</div>
-            <div class="text-sm font-bold font-mono text-slate-900 mt-0.5">~${f.timeline.realistic_calendar_days} Days</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Target: ${sim.deadline_days} Days</div>
+          <div class="p-3 rounded-lg bg-teal-50/70 border border-teal-200 space-y-1">
+            <div class="text-[11px] text-teal-800 font-semibold">Modified Scenario</div>
+            <div class="font-bold font-mono text-slate-900">${fmt(sim.cost.min, curr)} – ${fmt(sim.cost.max, curr)}</div>
+            <div class="text-[11px] text-teal-900">${sim.hours.expected}h • ~${sim.timeline.total_working_days} working days</div>
           </div>
         </div>
 
         <div class="space-y-1.5 text-xs">
           <div class="flex items-center justify-between py-1">
-            <span class="text-slate-600">Budget</span>
-            <strong class="${toneText[f.budget_status.tone]}">${esc(f.budget_status.label)}</strong>
+            <span class="text-slate-600">Effort Change</span>
+            <strong class="font-mono text-slate-900">${fmtDelta(hDelta, "h")}</strong>
           </div>
           <div class="flex items-center justify-between py-1 border-t border-slate-100">
-            <span class="text-slate-600">Deadline</span>
-            <strong class="${toneText[f.timeline.tone]}">${esc(f.timeline.classification)}</strong>
+            <span class="text-slate-600">Minimum Quotation Change</span>
+            <strong class="font-mono text-slate-900">${fmtCostDelta(minCDelta)}</strong>
           </div>
           <div class="flex items-center justify-between py-1 border-t border-slate-100">
-            <span class="text-slate-600">Total Effort</span>
-            <strong class="font-mono text-slate-900">${f.hours.min}–${f.hours.max} hrs</strong>
+            <span class="text-slate-600">Working Days Change</span>
+            <strong class="font-mono text-slate-900">${fmtDelta(wDelta, " working days")}</strong>
+          </div>
+          <div class="flex items-center justify-between py-1 border-t border-slate-100">
+            <span class="text-slate-600">Budget / Timeline Verdict</span>
+            <span>
+              <strong class="${toneText[sim.budget_status.tone]}">${esc(sim.budget_status.label)}</strong> •
+              <strong class="${toneText[sim.timeline.tone]}">${esc(sim.timeline.classification.toUpperCase())}</strong>
+            </span>
           </div>
         </div>
       </div>
@@ -822,31 +1032,50 @@
 
   function updateSimulatorLiveView() {
     const state = S();
-    const p = state.activeProject;
-    const sim = state.simDraft;
-    if (!p || !sim) return;
-    const f = S().computeLocalFeasibility(p, sim);
+    if (!state.simState) return;
+    const { draft, originalFeasibility, simulatedFeasibility } = state.simState;
+    const curr = state.activeProject.currency;
+
     const budgetLbl = document.getElementById("sim-budget-label");
     const deadlineLbl = document.getElementById("sim-deadline-label");
     const hoursLbl = document.getElementById("sim-hours-label");
-    const outcomeEl = document.getElementById("sim-outcome-panel");
-    if (budgetLbl) budgetLbl.textContent = fmt(sim.offered_budget, f.currency);
-    if (deadlineLbl) deadlineLbl.textContent = `${sim.deadline_days} days`;
-    if (hoursLbl) hoursLbl.textContent = `${sim.available_hours_per_day}h/day`;
-    if (outcomeEl) outcomeEl.innerHTML = renderSimOutcomeCard(f, sim);
+    const revLbl = document.getElementById("sim-rev-label");
+    const contLbl = document.getElementById("sim-cont-label");
+    const panel = document.getElementById("sim-outcome-panel");
+
+    if (budgetLbl) budgetLbl.textContent = fmt(draft.offered_budget, curr);
+    if (deadlineLbl) deadlineLbl.textContent = `${draft.deadline_days} days`;
+    if (hoursLbl) hoursLbl.textContent = `${draft.available_hours_per_day}h/day`;
+    if (revLbl) revLbl.textContent = `${draft.revision_buffer_pct}%`;
+    if (contLbl) contLbl.textContent = `${draft.contingency_buffer_pct}%`;
+    if (panel && originalFeasibility && simulatedFeasibility) {
+      panel.innerHTML = renderSimComparisonCard(originalFeasibility, simulatedFeasibility, curr);
+    }
   }
 
   function renderStep6(p, f) {
     const state = S();
-    const sim = state.simDraft || {
-      offered_budget: p.offered_budget,
-      deadline_days: p.deadline_days,
-      available_hours_per_day: p.available_hours_per_day,
-      experience_tier: p.experience_tier,
-      includedSet: new Set((p.requirements || []).filter((r) => r.included).map((r) => r.id)),
+    const simState = state.simState || {
+      draft: {
+        offered_budget: p.offered_budget,
+        deadline_days: p.deadline_days,
+        available_hours_per_day: p.available_hours_per_day,
+        experience_tier: p.experience_tier,
+        revision_buffer_pct: p.revision_buffer_pct ?? 10,
+        contingency_buffer_pct: p.contingency_buffer_pct ?? 0,
+        includedMap: Object.fromEntries((p.requirements || []).map((r) => [r.id, Boolean(r.included)])),
+        complexityMap: Object.fromEntries((p.requirements || []).map((r) => [r.id, r.complexity || "medium"])),
+        addedFeatures: [],
+      },
+      originalFeasibility: f,
+      simulatedFeasibility: f,
     };
+
+    const draft = simState.draft;
+    const orig = simState.originalFeasibility || f;
+    const simF = simState.simulatedFeasibility || f;
     const readOnly = Boolean(p.is_sample || !p.id);
-    const alts = p.feasibility?.alternatives || f.alternatives || [];
+    const alts = simF.alternatives || f.alternatives || [];
 
     return `
       <div class="space-y-5">
@@ -865,79 +1094,129 @@
           </div>
         </div>
 
-        <!-- Sliders & Controls -->
-        <div class="bg-white rounded-xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Parameters -->
+        <div class="bg-white rounded-xl border border-slate-200 p-5 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
             <div class="flex justify-between text-xs mb-1">
               <label class="font-semibold text-slate-700">Budget (${esc(f.currency_symbol)})</label>
-              <span id="sim-budget-label" class="font-mono font-bold text-slate-900">${fmt(sim.offered_budget, f.currency)}</span>
+              <span id="sim-budget-label" class="font-mono font-bold text-slate-900">${fmt(draft.offered_budget, f.currency)}</span>
             </div>
-            <input type="number" min="0" value="${esc(sim.offered_budget)}"
+            <input type="number" min="0" value="${esc(draft.offered_budget)}"
               oninput="updateSimField('offered_budget', Math.max(0, Number(this.value || 0)))"
               class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <label class="font-semibold text-slate-700">Deadline</label>
-              <span id="sim-deadline-label" class="font-mono font-bold text-slate-900">${sim.deadline_days} days</span>
+              <label class="font-semibold text-slate-700">Deadline (Calendar Days)</label>
+              <span id="sim-deadline-label" class="font-mono font-bold text-slate-900">${draft.deadline_days} days</span>
             </div>
-            <input type="range" min="3" max="90" value="${esc(sim.deadline_days)}"
+            <input type="range" min="3" max="90" value="${esc(draft.deadline_days)}"
               oninput="updateSimField('deadline_days', Number(this.value))"
               class="w-full cursor-pointer" />
           </div>
           <div>
             <div class="flex justify-between text-xs mb-1">
-              <label class="font-semibold text-slate-700">Daily Hours</label>
-              <span id="sim-hours-label" class="font-mono font-bold text-slate-900">${sim.available_hours_per_day}h/day</span>
+              <label class="font-semibold text-slate-700">Developer Availability</label>
+              <span id="sim-hours-label" class="font-mono font-bold text-slate-900">${draft.available_hours_per_day}h/day</span>
             </div>
-            <input type="range" min="2" max="12" step="0.5" value="${esc(sim.available_hours_per_day)}"
+            <input type="range" min="2" max="12" step="0.5" value="${esc(draft.available_hours_per_day)}"
               oninput="updateSimField('available_hours_per_day', Number(this.value))"
               class="w-full cursor-pointer" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1">Rate Level</label>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Experience Level</label>
             <select onchange="updateSimField('experience_tier', this.value)"
               class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
-              <option value="junior" ${sim.experience_tier === "junior" ? "selected" : ""}>Junior</option>
-              <option value="mid" ${sim.experience_tier === "mid" ? "selected" : ""}>Mid-Level</option>
-              <option value="senior" ${sim.experience_tier === "senior" ? "selected" : ""}>Senior</option>
+              <option value="junior" ${draft.experience_tier === "junior" ? "selected" : ""}>Junior</option>
+              <option value="mid" ${draft.experience_tier === "mid" ? "selected" : ""}>Mid-Level</option>
+              <option value="senior" ${draft.experience_tier === "senior" ? "selected" : ""}>Senior</option>
             </select>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label class="font-semibold text-slate-700">Revision Buffer</label>
+              <span id="sim-rev-label" class="font-mono font-bold text-slate-900">${draft.revision_buffer_pct}%</span>
+            </div>
+            <input type="range" min="0" max="30" step="5" value="${esc(draft.revision_buffer_pct)}"
+              oninput="updateSimField('revision_buffer_pct', Number(this.value))"
+              class="w-full cursor-pointer" />
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label class="font-semibold text-slate-700">Contingency Buffer</label>
+              <span id="sim-cont-label" class="font-mono font-bold text-slate-900">${draft.contingency_buffer_pct}%</span>
+            </div>
+            <input type="range" min="0" max="30" step="5" value="${esc(draft.contingency_buffer_pct)}"
+              oninput="updateSimField('contingency_buffer_pct', Number(this.value))"
+              class="w-full cursor-pointer" />
           </div>
         </div>
 
         <div class="grid lg:grid-cols-12 gap-5">
-          <!-- Feature Toggles -->
-          <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden">
-            <div class="px-5 py-3 bg-slate-50 text-xs font-semibold text-slate-700 flex justify-between">
-              <span>Included Deliverables</span>
-              <span>Estimated Impact</span>
-            </div>
-            ${(p.requirements || []).map((req) => {
-              const checked = sim.includedSet.has(req.id);
-              const hrs = Math.round((Number(req.base_hours) + Number(req.dep_buffer)) * f.assumptions.speed_factor);
-              const cost = hrs * f.assumptions.hourly_rate;
-              return `
-                <label class="p-4 px-5 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 transition ${!checked ? "opacity-55 bg-slate-50/40" : ""}">
-                  <div class="flex items-start gap-3">
-                    <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleSimRequirement('${esc(req.id)}')"
-                      class="mt-1 w-4 h-4 rounded text-teal-600 focus:ring-teal-500 cursor-pointer" />
-                    <div>
-                      <div class="text-sm font-semibold text-slate-900 ${!checked ? "line-through" : ""}">${esc(req.title)}</div>
-                      <div class="text-xs text-slate-500">${esc(req.dependency_note)}</div>
+          <!-- Feature Toggles, Complexity & Add Feature -->
+          <div class="lg:col-span-7 space-y-4">
+            <div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden">
+              <div class="px-5 py-3 bg-slate-50 text-xs font-semibold text-slate-700 flex justify-between">
+                <span>Toggle Deliverables &amp; Complexity</span>
+                <span>Base Hours</span>
+              </div>
+              ${(p.requirements || []).map((req) => {
+                const checked = Boolean(draft.includedMap[req.id]);
+                const comp = draft.complexityMap[req.id] || req.complexity || "medium";
+                return `
+                  <div class="p-3.5 px-5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70 transition ${!checked ? "opacity-55 bg-slate-50/40" : ""}">
+                    <label class="flex items-start gap-3 cursor-pointer flex-1 min-w-[200px]">
+                      <input type="checkbox" ${checked ? "checked" : ""} onchange="toggleSimRequirement('${esc(req.id)}')"
+                        class="mt-1 w-4 h-4 rounded text-teal-600 focus:ring-teal-500 cursor-pointer" />
+                      <div>
+                        <div class="text-sm font-semibold text-slate-900 ${!checked ? "line-through" : ""}">${esc(req.title)}</div>
+                        <div class="text-xs text-slate-500">${esc(req.dependency_note)}</div>
+                      </div>
+                    </label>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <select onchange="changeSimComplexity('${esc(req.id)}', this.value)" class="px-2 py-1 rounded-lg border border-slate-300 text-xs bg-white">
+                        <option value="low" ${comp === "low" ? "selected" : ""}>Low</option>
+                        <option value="medium" ${comp === "medium" ? "selected" : ""}>Medium</option>
+                        <option value="high" ${comp === "high" ? "selected" : ""}>High</option>
+                        <option value="very_high" ${comp === "very_high" ? "selected" : ""}>Very High</option>
+                      </select>
+                      <span class="font-mono text-xs text-slate-700 w-14 text-right">${req.base_hours}h</span>
                     </div>
                   </div>
-                  <div class="text-right font-mono shrink-0">
-                    <div class="text-xs font-bold text-slate-900">${fmt(cost, f.currency)}</div>
-                    <div class="text-[11px] text-slate-500">~${hrs} hrs</div>
+                `;
+              }).join("")}
+
+              ${(draft.addedFeatures || []).map((af, idx) => `
+                <div class="p-3.5 px-5 flex items-center justify-between gap-3 bg-teal-50/40">
+                  <div>
+                    <div class="text-sm font-semibold text-teal-950">+ ${esc(af.title)} <span class="text-[11px] font-normal text-teal-700">(Simulated addition)</span></div>
+                    <div class="text-xs text-teal-800 capitalize">${esc(af.complexity)} complexity • ${af.base_hours}h</div>
                   </div>
-                </label>
-              `;
-            }).join("")}
+                  <button onclick="removeSimAddedFeature(${idx})" class="text-xs text-rose-600 font-semibold cursor-pointer">Remove</button>
+                </div>
+              `).join("")}
+
+              <!-- Add feature inside Simulator -->
+              <div class="p-4 bg-slate-50 flex flex-wrap sm:flex-nowrap items-center gap-2">
+                <input id="sim-add-title" type="text" placeholder="Test adding a feature (e.g., PDF Reports)"
+                  class="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+                <select id="sim-add-complexity" class="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white">
+                  <option value="low">Low</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="high">High</option>
+                </select>
+                <input id="sim-add-hours" type="number" min="1" max="200" value="10"
+                  class="w-16 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-mono bg-white" />
+                <button onclick="addSimFeature()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold cursor-pointer shrink-0">
+                  + Simulate Feature
+                </button>
+              </div>
+            </div>
           </div>
 
-          <!-- Output & Alternatives -->
+          <!-- Comparison Output & Alternatives -->
           <div class="lg:col-span-5 space-y-4">
-            <div id="sim-outcome-panel">${renderSimOutcomeCard(f, sim)}</div>
+            <div id="sim-outcome-panel">${renderSimComparisonCard(orig, simF, f.currency)}</div>
 
             ${alts.length > 0 ? `
               <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
@@ -966,7 +1245,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // STEP 7: GENERATE & LOCK FINAL PROJECT BRIEF
+  // STEP 7: EDITABLE PROJECT BRIEF & VERSIONED BASELINES
   // ---------------------------------------------------------------------------
   function renderStep7(p, f) {
     const readOnly = Boolean(p.is_sample || !p.id);
@@ -975,42 +1254,38 @@
     const unresolvedItems = reqs.filter((r) => r.status !== "confirmed");
     const deferredConfirmed = reqs.filter((r) => !r.included && r.status === "confirmed");
     const resp = p.responsibilities || { client: [], developer: [] };
-    const latestBaseline = p.baselines?.length ? p.baselines[p.baselines.length - 1] : null;
+    const baselines = p.baselines || [];
+    const latestBaseline = baselines.length ? baselines[baselines.length - 1] : null;
 
     return `
       <div class="max-w-4xl mx-auto space-y-5">
         <div class="flex flex-wrap items-end justify-between gap-3">
           ${stepHeader(7)}
           <div class="flex flex-wrap items-center gap-2 no-print">
-            <button onclick="exportBriefMarkdown()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
-              Download .md
-            </button>
-            <button onclick="copyBriefMarkdown()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
-              Copy Text
-            </button>
-            <button onclick="exportBriefJson()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
-              JSON
-            </button>
-            <button onclick="window.print()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
-              Print / PDF
-            </button>
+            <button onclick="exportBriefMarkdown()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">Download .md</button>
+            <button onclick="copyBriefMarkdown()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">Copy Text</button>
+            <button onclick="exportBriefJson()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">JSON</button>
+            <button onclick="window.print()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">Print / PDF</button>
           </div>
         </div>
 
         <div class="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-5">
-          <!-- Brief Header Summary -->
-          <div class="grid sm:grid-cols-3 gap-3 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+          <div class="grid sm:grid-cols-4 gap-3 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs">
             <div>
               <div class="text-slate-500">Client &amp; Project</div>
               <div class="font-bold text-slate-900 mt-0.5">${esc(p.client_name || "—")} • ${esc(p.title || "Untitled")}</div>
             </div>
             <div>
-              <div class="text-slate-500">Estimated Investment</div>
+              <div class="text-slate-500">Quotation Range</div>
               <div class="font-bold font-mono text-slate-900 mt-0.5">${fmt(f.cost.min, f.currency)} – ${fmt(f.cost.max, f.currency)}</div>
             </div>
             <div>
               <div class="text-slate-500">Estimated Delivery</div>
-              <div class="font-bold font-mono text-slate-900 mt-0.5">~${f.timeline.realistic_calendar_days} Calendar Days</div>
+              <div class="font-bold font-mono text-slate-900 mt-0.5">~${f.timeline.total_working_days} working days (~${f.timeline.realistic_calendar_days} cal days)</div>
+            </div>
+            <div>
+              <div class="text-slate-500">Revision Limit</div>
+              <div class="font-bold font-mono text-slate-900 mt-0.5">${p.revision_limit ?? 2} round(s)</div>
             </div>
           </div>
 
@@ -1020,15 +1295,14 @@
               class="w-full p-3 rounded-lg border border-slate-300 text-xs leading-relaxed bg-slate-50/40 focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:bg-slate-100">${esc(p.brief_summary)}</textarea>
           </div>
 
-          <!-- Confirmed Deliverables -->
           <div class="space-y-2">
-            <h3 class="text-xs font-bold uppercase tracking-wide text-emerald-800">Included Deliverables (${confirmedDeliverables.length})</h3>
+            <h3 class="text-xs font-bold uppercase tracking-wide text-emerald-800">Confirmed Deliverables (${confirmedDeliverables.length})</h3>
             ${confirmedDeliverables.length > 0 ? `
               <ul class="space-y-2">
                 ${confirmedDeliverables.map((r) => `
                   <li class="p-3 rounded-lg bg-emerald-50/50 border border-emerald-200 flex items-start justify-between gap-3 text-xs">
                     <div>
-                      <div class="font-semibold text-slate-900">✓ ${esc(r.title)}</div>
+                      <div class="font-semibold text-slate-900">✓ ${esc(r.req_code || "")} ${esc(r.title)}</div>
                       <div class="text-slate-600 mt-0.5">${esc(r.dependency_note)}</div>
                     </div>
                     <span class="font-mono text-emerald-900 font-semibold shrink-0">${r.base_hours + r.dep_buffer}h</span>
@@ -1037,7 +1311,7 @@
               </ul>
             ` : `
               <div class="p-4 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                No included items are marked <strong>Confirmed</strong> yet. Confirm items in Step 3 or Step 4 before locking your brief.
+                No included items are marked <strong>Confirmed</strong> yet. Confirm items in Step 3 or Step 4 before locking your baseline.
               </div>
             `}
           </div>
@@ -1051,10 +1325,9 @@
             </div>
           ` : ""}
 
-          <!-- Editable Terms -->
           <div class="grid sm:grid-cols-2 gap-4">
             <div class="space-y-1.5">
-              <label for="brief-exclusions-input" class="block text-xs font-bold text-slate-700">Not Included / Exclusions (1 per line)</label>
+              <label for="brief-exclusions-input" class="block text-xs font-bold text-slate-700">Exclusions (1 per line)</label>
               <textarea id="brief-exclusions-input" rows="4" ${readOnly ? "disabled" : ""}
                 class="w-full p-3 rounded-lg border border-slate-300 text-xs leading-relaxed bg-slate-50/40 disabled:bg-slate-100">${esc([
                   ...deferredConfirmed.map((r) => `Deferred to Phase 2: ${r.title}`),
@@ -1081,10 +1354,17 @@
             </div>
           </div>
 
-          <div class="space-y-1.5">
-            <label for="brief-acceptance-input" class="block text-xs font-bold text-slate-700">Acceptance Criteria (1 per line)</label>
-            <textarea id="brief-acceptance-input" rows="3" ${readOnly ? "disabled" : ""}
-              class="w-full p-3 rounded-lg border border-slate-300 text-xs leading-relaxed bg-slate-50/40 disabled:bg-slate-100">${esc((p.acceptance_criteria || []).join("\n"))}</textarea>
+          <div class="grid sm:grid-cols-4 gap-4 items-start">
+            <div class="sm:col-span-3 space-y-1.5">
+              <label for="brief-acceptance-input" class="block text-xs font-bold text-slate-700">Acceptance Criteria (1 per line)</label>
+              <textarea id="brief-acceptance-input" rows="3" ${readOnly ? "disabled" : ""}
+                class="w-full p-3 rounded-lg border border-slate-300 text-xs leading-relaxed bg-slate-50/40 disabled:bg-slate-100">${esc((p.acceptance_criteria || []).join("\n"))}</textarea>
+            </div>
+            <div class="space-y-1.5">
+              <label for="brief-revision-limit" class="block text-xs font-bold text-slate-700">Revision Limit</label>
+              <input id="brief-revision-limit" type="number" min="0" max="10" value="${esc(p.revision_limit ?? 2)}" ${readOnly ? "disabled" : ""}
+                class="w-full px-3 py-2.5 rounded-lg border border-slate-300 text-xs font-mono bg-white disabled:bg-slate-100" />
+            </div>
           </div>
 
           ${!readOnly ? `
@@ -1093,10 +1373,10 @@
                 Save Brief Edits
               </button>
               <div class="flex flex-wrap items-center gap-2.5">
-                ${latestBaseline ? `<span class="text-xs font-mono text-emerald-700 font-semibold">Locked v${latestBaseline.version}</span>` : ""}
+                ${latestBaseline ? `<span class="text-xs font-mono text-emerald-700 font-semibold">Active Baseline: v${latestBaseline.version}</span>` : ""}
                 <button onclick="lockProjectBaseline()"
                   class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
-                  ${p.baseline_locked ? "Update & Re-Lock Final Brief" : "Approve & Lock Final Brief"}
+                  ${p.baseline_locked ? "Lock New Baseline Version" : "Approve & Lock Final Brief"}
                 </button>
                 ${p.baseline_locked ? `
                   <button onclick="goToStep(8)" class="px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
@@ -1107,12 +1387,32 @@
             </div>
           ` : ""}
         </div>
+
+        ${baselines.length > 0 ? `
+          <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3 no-print">
+            <h3 class="text-xs font-bold uppercase tracking-wide text-slate-700">Approved Baseline Version History (${baselines.length})</h3>
+            <div class="space-y-2">
+              ${[...baselines].reverse().map((b) => `
+                <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <strong class="text-slate-900">Version v${b.version}</strong>
+                    <span class="text-slate-500 ml-2">${(b.deliverables_json || []).length} deliverables • ${b.revision_limit} revision rounds</span>
+                    ${b.notes ? `<div class="text-[11px] text-slate-500 mt-0.5">${esc(b.notes)}</div>` : ""}
+                  </div>
+                  <div class="font-mono text-slate-800">
+                    ${fmt(b.min_cost, b.currency)}–${fmt(b.max_cost, b.currency)} • ~${b.realistic_working_days || "?"}w / ${b.realistic_calendar_days}c days
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        ` : ""}
       </div>
     `;
   }
 
   // ---------------------------------------------------------------------------
-  // STEP 8: MONITOR NEW SCOPE CHANGES
+  // STEP 8: ADVANCED SCOPE CHANGE IMPACT INTELLIGENCE
   // ---------------------------------------------------------------------------
   function renderStep8(p) {
     const state = S();
@@ -1127,6 +1427,14 @@
       "Needs Review": "bg-amber-50 text-amber-800 border-amber-200",
     };
 
+    const statusMeta = {
+      pending: { label: "Pending Decision", cls: "bg-blue-50 text-blue-800 border border-blue-200" },
+      approved: { label: "Accepted", cls: "bg-emerald-100 text-emerald-800" },
+      rejected: { label: "Rejected", cls: "bg-slate-200 text-slate-700" },
+      deferred: { label: "Deferred to Phase 2", cls: "bg-amber-100 text-amber-800" },
+      clarification_requested: { label: "Clarification Requested", cls: "bg-amber-50 text-amber-800 border border-amber-200" },
+    };
+
     return `
       <div class="max-w-4xl mx-auto space-y-5">
         ${stepHeader(8)}
@@ -1138,8 +1446,8 @@
             </div>
             <p class="text-xs text-slate-600 max-w-md mx-auto">
               ${readOnly
-                ? "Once saved in your workspace, approve and lock the final brief in Step 7 to compare new client requests against it."
-                : "Approve and lock your final deliverables in Step 7 so ScopePilot has an agreed baseline to compare new requests against."}
+                ? "Once saved in your workspace, approve and lock the final brief in Step 7 to evaluate new client requests against it."
+                : "Approve and lock your final deliverables in Step 7 so ScopePilot can compare new requests against your signed-off baseline."}
             </p>
             <button onclick="${readOnly ? "cloneActiveSample()" : "goToStep(7)"}"
               class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer">
@@ -1150,19 +1458,19 @@
           <div class="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-sm font-bold text-slate-900">Check a New Client Request</h3>
-                <p class="text-xs text-slate-500">Comparing against Locked Brief v${latestBaseline ? latestBaseline.version : 1} (${latestBaseline ? latestBaseline.deliverables_json.length : 0} deliverables)</p>
+                <h3 class="text-sm font-bold text-slate-900">Evaluate a New Client Request</h3>
+                <p class="text-xs text-slate-500">Comparing against Locked Baseline v${latestBaseline ? latestBaseline.version : 1} (${latestBaseline ? latestBaseline.deliverables_json.length : 0} deliverables, ${fmt(latestBaseline?.min_cost || 0, p.currency)}–${fmt(latestBaseline?.max_cost || 0, p.currency)})</p>
               </div>
             </div>
 
-            <textarea id="creep-input" rows="3" placeholder="Paste the new message or feature request from your client..."
+            <textarea id="creep-input" rows="3" placeholder="Paste the client's new message or additional feature request..."
               oninput="ScopePilotState.scopeCreepInput = this.value"
               class="w-full p-3.5 rounded-lg border border-slate-300 bg-slate-50/50 text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-teal-500">${esc(state.scopeCreepInput)}</textarea>
 
             <div class="flex justify-end">
               <button onclick="submitScopeChangeCheck()" ${state.busy.checkingCreep ? "disabled" : ""}
                 class="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
-                ${state.busy.checkingCreep ? "Checking request against your brief..." : "Check Request Against Brief"}
+                ${state.busy.checkingCreep ? "Checking request against your locked baseline..." : "Check Request Against Baseline"}
               </button>
             </div>
           </div>
@@ -1172,53 +1480,103 @@
               <h3 class="text-xs font-bold uppercase tracking-wide text-slate-600">Scope Change History (${changes.length})</h3>
               ${changes.map((c) => {
                 const badge = clsBadge[c.classification] || clsBadge["Needs Review"];
-                const statusColor = c.approval_status === "approved"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : c.approval_status === "deferred"
-                    ? "bg-amber-100 text-amber-800"
-                    : c.approval_status === "rejected"
-                      ? "bg-slate-200 text-slate-700"
-                      : "bg-teal-50 text-teal-800 border border-teal-200";
+                const st = statusMeta[c.approval_status] || statusMeta.pending;
+                const showProposal = state.expandedProposalIds.has(c.id);
+                const canDecide = c.approval_status === "pending" || c.approval_status === "clarification_requested";
+
                 return `
-                  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs">
+                  <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-3.5 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                      <span class="px-2.5 py-0.5 rounded-full border font-semibold ${badge}">${esc(c.classification)}</span>
-                      <span class="px-2.5 py-0.5 rounded-full font-medium capitalize ${statusColor}">${esc(c.approval_status)}</span>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-0.5 rounded-full border font-semibold ${badge}">${esc(c.classification)}</span>
+                        <span class="text-[11px] font-mono text-slate-500">
+                          Baseline v${c.baseline_version}${c.resulting_baseline_version ? ` → v${c.resulting_baseline_version}` : ""}
+                        </span>
+                      </div>
+                      <span class="px-2.5 py-0.5 rounded-full font-medium ${st.cls}">${esc(st.label)}</span>
                     </div>
+
                     <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 italic">"${esc(c.request_text)}"</div>
-                    <p class="text-slate-700 leading-relaxed">${esc(c.explanation)}</p>
+
+                    <div class="grid sm:grid-cols-2 gap-3 bg-slate-50/60 p-3 rounded-lg border border-slate-200/80">
+                      <div><strong class="text-slate-800">Related Baseline Item:</strong> <span class="text-slate-600">${esc(c.related_baseline_requirement || "None")}</span></div>
+                      <div><strong class="text-slate-800">Uncertainty:</strong> <span class="text-slate-600">${esc(c.uncertainty || "None")}</span></div>
+                      <div class="sm:col-span-2"><strong class="text-slate-800">Reason:</strong> <span class="text-slate-700">${esc(c.explanation)}</span></div>
+                      ${c.supporting_evidence ? `<div class="sm:col-span-2"><strong class="text-slate-800">Supporting Evidence:</strong> <span class="text-slate-600">${esc(c.supporting_evidence)}</span></div>` : ""}
+                    </div>
+
                     ${(c.detected_items_json || []).length > 0 ? `
                       <ul class="list-disc pl-4 text-slate-600 space-y-1">
                         ${c.detected_items_json.map((i) => `<li><strong>${esc(i.feature)}</strong> (+${i.extra_hours}h) — ${esc(i.rationale)}</li>`).join("")}
                       </ul>
                     ` : ""}
-                    <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 font-mono text-xs text-slate-800">
-                      Estimated Impact: +${c.extra_hours} hrs • ${fmt(c.extra_min_cost, p.currency)}–${fmt(c.extra_max_cost, p.currency)} • +${c.extra_days} days
+
+                    <div class="grid sm:grid-cols-2 gap-2.5">
+                      <div class="p-3 rounded-lg bg-amber-50/50 border border-amber-200 font-mono text-[11px] text-slate-800">
+                        <div class="text-[10px] uppercase text-amber-800 font-sans font-bold mb-0.5">Added Scope Impact</div>
+                        +${c.extra_hours} hrs • +${fmt(c.extra_min_cost, p.currency)}–${fmt(c.extra_max_cost, p.currency)} • +${c.extra_days} cal days
+                      </div>
+                      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 font-mono text-[11px] text-slate-800">
+                        <div class="text-[10px] uppercase text-slate-500 font-sans font-bold mb-0.5">Revised Project Total</div>
+                        ${c.revised_total_hours || 0} hrs • ${fmt(c.revised_min_cost || 0, p.currency)}–${fmt(c.revised_max_cost || 0, p.currency)} • ~${c.revised_working_days || 0}w / ${c.revised_calendar_days || 0}c days
+                      </div>
                     </div>
+
+                    ${c.clarification_request_text ? `
+                      <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950">
+                        <strong>Clarification Requested:</strong> ${esc(c.clarification_request_text)}
+                      </div>
+                    ` : ""}
+
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      ${c.suggested_reply ? `
-                        <button onclick="copyScopeReply('${esc(c.id)}')"
-                          class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
-                          Copy Client Reply
-                        </button>
-                      ` : "<span></span>"}
-                      ${c.approval_status === "pending" ? `
+                      <div class="flex flex-wrap items-center gap-2">
+                        ${c.suggested_reply ? `
+                          <button onclick="copyScopeReply('${esc(c.id)}')"
+                            class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
+                            Copy Client Reply
+                          </button>
+                        ` : ""}
+                        ${c.revised_proposal_text ? `
+                          <button onclick="toggleRevisedProposal('${esc(c.id)}')"
+                            class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
+                            ${showProposal ? "Hide Revised Proposal" : "Revised Proposal"}
+                          </button>
+                        ` : ""}
+                      </div>
+
+                      ${canDecide ? `
                         <div class="flex flex-wrap gap-2">
                           <button onclick="submitScopeDecision('${esc(c.id)}', 'approved')"
-                            class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
-                            Approve &amp; Update Brief
+                            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
+                            Accept &amp; Update Brief
                           </button>
+                          ${c.approval_status === "pending" ? `
+                            <button onclick="submitScopeDecision('${esc(c.id)}', 'clarification_requested')"
+                              class="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold cursor-pointer">
+                              Request Clarification
+                            </button>
+                          ` : ""}
                           <button onclick="submitScopeDecision('${esc(c.id)}', 'deferred')"
-                            class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer">
+                            class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer">
                             Defer to Phase 2
                           </button>
                           <button onclick="submitScopeDecision('${esc(c.id)}', 'rejected')"
-                            class="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
-                            Decline
+                            class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">
+                            Reject
                           </button>
                         </div>
                       ` : ""}
                     </div>
+
+                    ${showProposal && c.revised_proposal_text ? `
+                      <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                        <div class="flex items-center justify-between">
+                          <strong class="text-slate-800">Revised Scope Proposal</strong>
+                          <button onclick="copyRevisedProposal('${esc(c.id)}')" class="text-teal-700 font-semibold hover:underline cursor-pointer">Copy Proposal</button>
+                        </div>
+                        <pre class="whitespace-pre-wrap font-sans text-xs text-slate-700">${esc(c.revised_proposal_text)}</pre>
+                      </div>
+                    ` : ""}
                   </div>
                 `;
               }).join("")}

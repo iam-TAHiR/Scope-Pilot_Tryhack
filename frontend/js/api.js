@@ -86,6 +86,8 @@
     getSystemStatus: () => request("/api/system/status"),
     getBenchmarks: () => request("/api/benchmarks"),
     getSamples: () => request("/api/samples"),
+    simulateSample: (sampleKey, payload) =>
+      request(`/api/samples/${encodeURIComponent(sampleKey)}/simulate`, { method: "POST", body: payload }),
 
     // Auth
     register: (payload) => request("/api/auth/register", { method: "POST", body: payload }),
@@ -103,7 +105,7 @@
 
     // Analysis & Requirements
     analyzeProject: (id, payload = { replace_existing: true, prefer_live_ai: true }) =>
-      request(`/api/projects/${encodeURIComponent(id)}/analyze`, { method: "POST", body: payload, timeoutMs: 40000 }),
+      request(`/api/projects/${encodeURIComponent(id)}/analyze`, { method: "POST", body: payload, timeoutMs: 45000 }),
     addRequirement: (id, payload) =>
       request(`/api/projects/${encodeURIComponent(id)}/requirements`, { method: "POST", body: payload }),
     updateRequirement: (id, reqId, payload) =>
@@ -126,12 +128,16 @@
       request(`/api/projects/${encodeURIComponent(id)}/scope-changes`, {
         method: "POST",
         body: { request_text: requestText },
-        timeoutMs: 40000,
+        timeoutMs: 45000,
       }),
-    decideScopeChange: (id, changeId, decision, decisionNote = "") =>
+    decideScopeChange: (id, changeId, decision, decisionNote = "", clarificationQuestion = null) =>
       request(`/api/projects/${encodeURIComponent(id)}/scope-changes/${encodeURIComponent(changeId)}/decision`, {
         method: "POST",
-        body: { decision, decision_note: decisionNote },
+        body: {
+          decision,
+          decision_note: decisionNote,
+          ...(clarificationQuestion ? { clarification_question: clarificationQuestion } : {}),
+        },
       }),
   };
 })();

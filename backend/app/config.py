@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     secret_key: str = "dev-insecure-change-me-in-production-32chars"
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 days
 
-    # Database: defaults to local SQLite; override with Neon PostgreSQL in production
+    # Database: defaults to local SQLite; override with PostgreSQL (Supabase/Neon) in production
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'scopepilot.db').as_posix()}"
 
     # Comma-separated CORS origins
@@ -30,10 +30,11 @@ class Settings(BaseSettings):
     llm_provider: str = "groq"  # groq | openai | custom | disabled
     llm_api_key: str = ""
     llm_model: str = "llama-3.3-70b-versatile"
+    llm_fallback_models: str = "llama-3.3-70b-versatile,llama-3.1-8b-instant,openai/gpt-oss-120b"
     llm_base_url: str = ""
     llm_timeout_seconds: int = 25
 
-    # Demo account toggle (allows 1-click judge sandbox login while keeping user isolation)
+    # Demo account toggle (allows judge sandbox login while keeping user isolation)
     enable_demo_account: bool = True
 
     model_config = SettingsConfigDict(
@@ -56,7 +57,6 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> List[str]:
         origins = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
         if self.app_env.lower() == "production":
-            # Strip local dev origins automatically if left over in production, unless explicitly needed
             prod_origins = [o for o in origins if o != "*"]
             return prod_origins or ["https://scopepilot.netlify.app"]
         return origins or ["http://localhost:8000"]
@@ -68,6 +68,17 @@ class Settings(BaseSettings):
             and bool(self.llm_api_key.strip())
             and "replace-with" not in self.llm_api_key.lower()
         )
+
+    @property
+    def llm_candidate_models(self) -> List[str]:
+        """Ordered unique list starting with configured llm_model, followed by provider fallbacks on 404."""
+        candidates = [self.llm_model.strip()] if self.llm_model.strip() else []
+        if self.llm_provider.lower().strip() == "groq":
+            for m in self.llm_fallback_models.split(","):
+                m_clean = m.strip()
+                if m_clean and m_clean not in candidates:
+                    candidates.append(m_clean)
+        return candidates or ["llama-3.3-70b-versatile"]
 
     def validate_production_readiness(self) -> None:
         """Fail fast in production if insecure defaults or ephemeral SQLite are configured."""
@@ -81,7 +92,7 @@ class Settings(BaseSettings):
             )
         if self.normalized_database_url.startswith("sqlite"):
             raise RuntimeError(
-                "Production startup blocked: DATABASE_URL must point to PostgreSQL (Neon), not SQLite."
+                "Production startup blocked: DATABASE_URL must point to PostgreSQL, not SQLite."
             )
 
 

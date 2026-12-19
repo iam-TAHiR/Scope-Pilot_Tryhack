@@ -1,4 +1,4 @@
-"""Authentication routes: register, login, current user, and optional demo workspace."""
+"""Authentication routes: register, login, current user, and isolated demo workspace."""
 
 from __future__ import annotations
 
@@ -10,8 +10,12 @@ from app.database import get_db
 from app.models import User
 from app.schemas import AuthResponse, LoginRequest, RegisterRequest, UserOut
 from app.security import create_access_token, get_current_user, hash_password, verify_password
+from app.services.samples import seed_demo_projects_for_user
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+DEMO_EMAIL = "demo@scopepilot.app"
+DEMO_PASSWORD = "ScopePilotDemo2026!"
 
 
 def _to_user_out(user: User) -> UserOut:
@@ -22,6 +26,22 @@ def _to_user_out(user: User) -> UserOut:
         is_demo=user.is_demo,
         created_at=user.created_at,
     )
+
+
+def _get_or_create_demo_user(db: Session) -> User:
+    user = db.query(User).filter(User.email == DEMO_EMAIL).first()
+    if not user:
+        user = User(
+            email=DEMO_EMAIL,
+            name="Judge Demo Workspace",
+            password_hash=hash_password(DEMO_PASSWORD),
+            is_demo=True,
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    seed_demo_projects_for_user(db, user)
+    return user
 
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
@@ -57,6 +77,12 @@ def login(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
+    # Support fixed demo credentials when demo mode is enabled
+    if settings.enable_demo_account and payload.email == DEMO_EMAIL and payload.password == DEMO_PASSWORD:
+        user = _get_or_create_demo_user(db)
+        token = create_access_token(user.id, user.email, settings)
+        return AuthResponse(access_token=token, user=_to_user_out(user))
+
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
@@ -72,26 +98,14 @@ def demo_session(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
 ) -> AuthResponse:
-    """Create or resume a shared evaluator sandbox account when enabled."""
+    """Create or resume an isolated judge demo account with preloaded sample projects."""
     if not settings.enable_demo_account:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Demo sandbox login is disabled in this environment.",
+            detail="Demo workspace login is disabled in this environment.",
         )
 
-    demo_email = "judge-sandbox@scopepilot.demo"
-    user = db.query(User).filter(User.email == demo_email).first()
-    if not user:
-        user = User(
-            email=demo_email,
-            name="Hackathon Evaluator (Sandbox)",
-            password_hash=hash_password("scopepilot-demo-sandbox-only"),
-            is_demo=True,
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-
+    user = _get_or_create_demo_user(db)
     token = create_access_token(user.id, user.email, settings)
     return AuthResponse(access_token=token, user=_to_user_out(user))
 

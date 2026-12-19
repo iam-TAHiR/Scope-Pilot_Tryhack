@@ -10,6 +10,10 @@ from pydantic import BaseModel, Field, field_validator
 
 CurrencyCode = Literal["INR", "USD", "EUR", "GBP"]
 ExperienceTier = Literal["junior", "mid", "senior"]
+DeveloperLocation = Literal["IN", "US", "GB"]
+ClientLocation = Literal["IN", "US", "GB", "GLOBAL"]
+MarketSegment = Literal["domestic", "international"]
+PricingMode = Literal["solo_fullstack", "multi_role_team"]
 ProjectCategory = Literal[
     "web_app",
     "ecommerce",
@@ -176,6 +180,10 @@ class ProjectCreate(BaseModel):
     raw_text: str = Field(min_length=15, max_length=15000)
     offered_budget: float = Field(ge=0.0, le=100_000_000.0)
     currency: CurrencyCode = "INR"
+    developer_location: Optional[DeveloperLocation] = None
+    client_location: Optional[ClientLocation] = None
+    market_segment: Optional[MarketSegment] = None
+    pricing_mode: PricingMode = "multi_role_team"
     deadline_days: int = Field(ge=1, le=730)
     experience_tier: ExperienceTier = "mid"
     available_hours_per_day: float = Field(default=6.5, ge=1.0, le=16.0)
@@ -193,6 +201,10 @@ class ProjectUpdate(BaseModel):
     raw_text: Optional[str] = Field(default=None, min_length=15, max_length=15000)
     offered_budget: Optional[float] = Field(default=None, ge=0.0, le=100_000_000.0)
     currency: Optional[CurrencyCode] = None
+    developer_location: Optional[DeveloperLocation] = None
+    client_location: Optional[ClientLocation] = None
+    market_segment: Optional[MarketSegment] = None
+    pricing_mode: Optional[PricingMode] = None
     deadline_days: Optional[int] = Field(default=None, ge=1, le=730)
     experience_tier: Optional[ExperienceTier] = None
     available_hours_per_day: Optional[float] = Field(default=None, ge=1.0, le=16.0)
@@ -230,6 +242,11 @@ class SimulationRequest(BaseModel):
     offered_budget: Optional[float] = Field(default=None, ge=0.0, le=100_000_000.0)
     deadline_days: Optional[int] = Field(default=None, ge=1, le=730)
     experience_tier: Optional[ExperienceTier] = None
+    developer_location: Optional[DeveloperLocation] = None
+    client_location: Optional[ClientLocation] = None
+    market_segment: Optional[MarketSegment] = None
+    pricing_mode: Optional[PricingMode] = None
+    currency: Optional[CurrencyCode] = None
     project_category: Optional[ProjectCategory] = None
     available_hours_per_day: Optional[float] = Field(default=None, ge=1.0, le=16.0)
     custom_hourly_rate: Optional[float] = Field(default=None, ge=1.0, le=100000.0)
@@ -326,6 +343,10 @@ class ProjectSummaryOut(BaseModel):
     project_context: str
     project_category: str
     currency: str
+    developer_location: str = "IN"
+    client_location: str = "IN"
+    market_segment: str = "domestic"
+    pricing_mode: str = "multi_role_team"
     offered_budget: float
     deadline_days: int
     experience_tier: str
@@ -346,6 +367,10 @@ class ProjectDetailOut(BaseModel):
     raw_text: str
     offered_budget: float
     currency: str
+    developer_location: str = "IN"
+    client_location: str = "IN"
+    market_segment: str = "domestic"
+    pricing_mode: str = "multi_role_team"
     deadline_days: int
     experience_tier: str
     available_hours_per_day: float

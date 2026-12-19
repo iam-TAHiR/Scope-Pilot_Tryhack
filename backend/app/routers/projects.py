@@ -35,7 +35,9 @@ from app.services.feasibility import (
     calculate_feasibility,
     calculate_scope_change_impact,
     format_currency,
+    infer_market_segment,
 )
+from app.services.market_benchmarks import infer_default_developer_location
 from app.services.llm_service import LLMServiceError, analyze_scope_change, extract_requirements
 from app.services.samples import get_sample_by_key
 
@@ -59,6 +61,10 @@ def _compute_project_feasibility(project: Project, include_alternatives: bool = 
         available_hours_per_day=project.available_hours_per_day,
         custom_hourly_rate=project.custom_hourly_rate,
         project_category=project.project_category,
+        developer_location=getattr(project, "developer_location", None),
+        client_location=getattr(project, "client_location", None),
+        market_segment=getattr(project, "market_segment", None),
+        pricing_mode=getattr(project, "pricing_mode", "multi_role_team") or "multi_role_team",
         revision_buffer_pct=project.revision_buffer_pct,
         contingency_buffer_pct=project.contingency_buffer_pct,
         include_alternatives=include_alternatives,
@@ -168,6 +174,10 @@ def _project_to_detail(project: Project) -> ProjectDetailOut:
         raw_text=project.raw_text,
         offered_budget=project.offered_budget,
         currency=project.currency,
+        developer_location=getattr(project, "developer_location", "IN") or "IN",
+        client_location=getattr(project, "client_location", "IN") or "IN",
+        market_segment=getattr(project, "market_segment", "domestic") or "domestic",
+        pricing_mode=getattr(project, "pricing_mode", "multi_role_team") or "multi_role_team",
         deadline_days=project.deadline_days,
         experience_tier=project.experience_tier,
         available_hours_per_day=project.available_hours_per_day,
@@ -336,6 +346,40 @@ def _build_brief_markdown(project: Project) -> str:
     for ac in project.acceptance_criteria_json or []:
         lines.append(f"- {ac}")
 
+    mp = f.get("market_profile", {})
+    bench = f.get("benchmark", {})
+    lines.append("")
+    lines.append("## 7. Market Pricing, FX & Benchmark Provenance")
+    lines.append(
+        f"- **Selected Market:** {mp.get('developer_location_label', 'India')} Developer "
+        f"({mp.get('market_segment_label', 'Domestic')}) -> Client: {mp.get('client_location_label', 'India')}"
+    )
+    lines.append(
+        f"- **Pricing Mode & Experience:** {mp.get('pricing_mode_label', 'Multi-Role Development Team')} "
+        f"| {f['assumptions'].get('tier_label', project.experience_tier)}"
+    )
+    lines.append(
+        f"- **Base Hourly Rate Range:** {format_currency(f['assumptions'].get('base_low_rate', f['assumptions']['hourly_rate']), curr)}–"
+        f"{format_currency(f['assumptions'].get('base_high_rate', f['assumptions']['hourly_rate']), curr)}/hr "
+        f"(Median {format_currency(f['assumptions']['hourly_rate'], curr)}/hr; Effective Blended {format_currency(f['assumptions']['effective_blended_rate'], curr)}/hr)"
+    )
+    if mp.get("billing_fx_applied"):
+        lines.append(
+            f"- **Static Billing Currency FX:** Underlying rates resolved in {mp.get('native_currency')} and translated to {curr} "
+            f"using static reference FX {mp.get('fx_rate')} (updated {mp.get('billing_fx_updated_date', '2026-12-19')}; NOT a live market exchange rate)."
+        )
+    else:
+        lines.append(
+            f"- **Billing Currency Alignment:** Native market currency ({mp.get('native_currency', curr)}) matches billing currency ({curr}) with zero FX distortion."
+        )
+    lines.append(
+        f"- **Primary Benchmark Source:** {mp.get('primary_source_name', bench.get('source', 'Configurable Benchmark'))} "
+        f"(Published: {mp.get('primary_publication_date', '')} | Last Verified: {mp.get('last_verified_date', '')})"
+    )
+    if mp.get("parity_note"):
+        lines.append(f"- **Market Segment Note:** {mp.get('parity_note')}")
+    lines.append(f"- **Disclaimer:** {mp.get('salary_disclaimer', bench.get('salary_disclaimer', ''))}")
+
     return "\n".join(lines)
 
 
@@ -361,6 +405,10 @@ def list_projects(
                 project_context=p.project_context,
                 project_category=p.project_category or "web_app",
                 currency=p.currency,
+                developer_location=getattr(p, "developer_location", "IN") or "IN",
+                client_location=getattr(p, "client_location", "IN") or "IN",
+                market_segment=getattr(p, "market_segment", "domestic") or "domestic",
+                pricing_mode=getattr(p, "pricing_mode", "multi_role_team") or "multi_role_team",
                 offered_budget=p.offered_budget,
                 deadline_days=p.deadline_days,
                 experience_tier=p.experience_tier,
@@ -380,6 +428,9 @@ def create_project(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ProjectDetailOut:
+    dev_loc = payload.developer_location or infer_default_developer_location(payload.currency)
+    cli_loc = payload.client_location or dev_loc
+    mkt_seg = payload.market_segment or infer_market_segment(dev_loc, cli_loc)
     project = Project(
         owner_id=current_user.id,
         title=payload.title.strip(),
@@ -389,6 +440,10 @@ def create_project(
         raw_text=payload.raw_text.strip(),
         offered_budget=payload.offered_budget,
         currency=payload.currency,
+        developer_location=dev_loc,
+        client_location=cli_loc,
+        market_segment=mkt_seg,
+        pricing_mode=payload.pricing_mode or "multi_role_team",
         deadline_days=payload.deadline_days,
         experience_tier=payload.experience_tier,
         available_hours_per_day=payload.available_hours_per_day,
@@ -415,6 +470,9 @@ def clone_sample_to_workspace(
     if not sample:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample project not found")
 
+    dev_loc = sample.get("developer_location") or infer_default_developer_location(sample["currency"])
+    cli_loc = sample.get("client_location") or dev_loc
+    mkt_seg = sample.get("market_segment") or infer_market_segment(dev_loc, cli_loc)
     project = Project(
         owner_id=current_user.id,
         title=sample["title"],
@@ -424,6 +482,10 @@ def clone_sample_to_workspace(
         raw_text=sample["raw_text"],
         offered_budget=sample["offered_budget"],
         currency=sample["currency"],
+        developer_location=dev_loc,
+        client_location=cli_loc,
+        market_segment=mkt_seg,
+        pricing_mode=sample.get("pricing_mode", "multi_role_team"),
         deadline_days=sample["deadline_days"],
         experience_tier=sample["experience_tier"],
         available_hours_per_day=sample["available_hours_per_day"],
@@ -487,6 +549,8 @@ def update_project(
     data = payload.model_dump(exclude_unset=True)
     for key, val in data.items():
         setattr(project, key, val)
+    if ("developer_location" in data or "client_location" in data) and "market_segment" not in data:
+        project.market_segment = infer_market_segment(project.developer_location, project.client_location)
     db.commit()
     db.refresh(project)
     return _project_to_detail(project)
@@ -765,6 +829,15 @@ def simulate_project(
     original_feasibility = _compute_project_feasibility(project, include_alternatives=False)
 
     budget = payload.offered_budget if payload.offered_budget is not None else project.offered_budget
+    curr = payload.currency if payload.currency is not None else project.currency
+    dev_loc = payload.developer_location if payload.developer_location is not None else getattr(project, "developer_location", "IN")
+    cli_loc = payload.client_location if payload.client_location is not None else getattr(project, "client_location", dev_loc)
+    mkt_seg = payload.market_segment if payload.market_segment is not None else (
+        infer_market_segment(dev_loc, cli_loc)
+        if (payload.developer_location is not None or payload.client_location is not None)
+        else getattr(project, "market_segment", infer_market_segment(dev_loc, cli_loc))
+    )
+    p_mode = payload.pricing_mode if payload.pricing_mode is not None else getattr(project, "pricing_mode", "multi_role_team")
     deadline = payload.deadline_days if payload.deadline_days is not None else project.deadline_days
     tier = payload.experience_tier if payload.experience_tier is not None else project.experience_tier
     category = payload.project_category if payload.project_category is not None else project.project_category
@@ -838,6 +911,11 @@ def simulate_project(
 
     if payload.persist:
         project.offered_budget = budget
+        project.currency = curr
+        project.developer_location = dev_loc
+        project.client_location = cli_loc
+        project.market_segment = mkt_seg
+        project.pricing_mode = p_mode
         project.deadline_days = deadline
         project.experience_tier = tier
         project.project_category = category
@@ -900,12 +978,16 @@ def simulate_project(
     feasibility = calculate_feasibility(
         requirements=sim_reqs,
         offered_budget=budget,
-        currency=project.currency,
+        currency=curr,
         deadline_days=deadline,
         experience_tier=tier,
         available_hours_per_day=daily_hours,
         custom_hourly_rate=custom_rate,
         project_category=category,
+        developer_location=dev_loc,
+        client_location=cli_loc,
+        market_segment=mkt_seg,
+        pricing_mode=p_mode,
         revision_buffer_pct=rev_pct,
         contingency_buffer_pct=cont_pct,
         include_alternatives=True,

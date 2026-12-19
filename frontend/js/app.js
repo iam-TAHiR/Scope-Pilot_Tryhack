@@ -37,6 +37,9 @@
   }
 
   function setActiveProject(project) {
+    if (project?.id && !project?.is_sample) {
+      S().projectDetailsById[project.id] = project;
+    }
     S().activeProject = project;
     S().simState = null;
     S().lastError = null;
@@ -48,12 +51,18 @@
   function initSimState() {
     const p = S().activeProject;
     const f = S().getActiveFeasibility(p);
+    const devLoc = p.developer_location || S().inferDefaultDevLocation(p.currency);
+    const cliLoc = p.client_location || devLoc;
     S().simState = {
       draft: {
         offered_budget: p.offered_budget,
         deadline_days: p.deadline_days,
         available_hours_per_day: p.available_hours_per_day,
         experience_tier: p.experience_tier,
+        developer_location: devLoc,
+        client_location: cliLoc,
+        market_segment: p.market_segment || S().inferMarketSegment(devLoc, cliLoc),
+        pricing_mode: p.pricing_mode || "multi_role_team",
         revision_buffer_pct: p.revision_buffer_pct ?? 10,
         contingency_buffer_pct: p.contingency_buffer_pct ?? 0,
         includedMap: Object.fromEntries((p.requirements || []).map((r) => [r.id, Boolean(r.included)])),
@@ -77,6 +86,11 @@
         deadline_days: parseInt(d.deadline_days, 10),
         available_hours_per_day: Number(d.available_hours_per_day),
         experience_tier: d.experience_tier,
+        developer_location: d.developer_location,
+        client_location: d.client_location,
+        market_segment: d.market_segment,
+        pricing_mode: d.pricing_mode || "multi_role_team",
+        currency: p.currency,
         revision_buffer_pct: Number(d.revision_buffer_pct),
         contingency_buffer_pct: Number(d.contingency_buffer_pct),
         feature_overrides: reqs.map((r) => ({
@@ -114,6 +128,7 @@
   }
 
   async function initApp() {
+    S().activeView = "dashboard";
     try {
       const [status, benchmarks, samples] = await Promise.all([
         API().getSystemStatus(),
@@ -121,6 +136,7 @@
         API().getSamples(),
       ]);
       S().systemStatus = status;
+      S().benchmarkCatalog = benchmarks || null;
       S().benchmarks = benchmarks?.currencies || benchmarks || S().DEFAULT_BENCHMARKS;
       S().samples = samples;
     } catch (err) {
@@ -144,8 +160,6 @@
     }
 
     if (S().samples.length > 0) {
-      const select = document.getElementById("sample-select");
-      if (select) select.value = S().samples[0].sample_key;
       setActiveProject(JSON.parse(JSON.stringify(S().samples[0])));
     } else {
       R().renderAll();
@@ -155,10 +169,34 @@
   async function refreshProjectsList() {
     if (!S().user) {
       S().projectsList = [];
+      S().projectDetailsById = {};
+      R().renderHeaderStatus();
+      R().renderSidebarStatus();
       return;
     }
-    S().projectsList = await API().listProjects();
+    const list = await API().listProjects();
+    S().projectsList = list;
     R().renderHeaderStatus();
+    R().renderSidebarStatus();
+
+    // Hydrate recent projects with real backend feasibility metrics (estimated cost & timeline)
+    const missing = list.slice(0, 8).filter((p) => !S().projectDetailsById[p.id]);
+    if (missing.length > 0) {
+      Promise.all(
+        missing.map((p) =>
+          API()
+            .getProject(p.id)
+            .then((full) => {
+              S().projectDetailsById[p.id] = full;
+            })
+            .catch(() => {})
+        )
+      ).then(() => {
+        if (S().activeView === "dashboard" || S().activeView === "projects") {
+          R().renderAll();
+        }
+      });
+    }
   }
 
   function requireSignedInForSave() {
@@ -189,9 +227,61 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Navigation & View Toggles
+  // Navigation, Sidebar & View Toggles
   // ---------------------------------------------------------------------------
+  window.toggleSidebar = function (show) {
+    const sidebar = document.getElementById("app-sidebar");
+    const backdrop = document.getElementById("sidebar-backdrop");
+    if (!sidebar) return;
+    const isOpen = !sidebar.classList.contains("-translate-x-full");
+    const targetOpen = show !== undefined ? Boolean(show) : !isOpen;
+    sidebar.classList.toggle("-translate-x-full", !targetOpen);
+    if (backdrop) backdrop.classList.toggle("hidden", !targetOpen);
+  };
+
+  window.goToView = function (view) {
+    S().activeView = view || "dashboard";
+    window.toggleSidebar(false);
+    R().renderAll();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  window.setProjectSearch = function (query, sourceElId) {
+    S().projectSearchQuery = query || "";
+    if (S().activeView !== "dashboard" && S().activeView !== "projects") {
+      S().activeView = "dashboard";
+    }
+    R().renderAll();
+    if (sourceElId) {
+      const el = document.getElementById(sourceElId);
+      if (el && typeof el.focus === "function") {
+        el.focus();
+        const len = el.value.length;
+        if (typeof el.setSelectionRange === "function") el.setSelectionRange(len, len);
+      }
+    }
+  };
+
+  window.setProjectStatusFilter = function (filterKey) {
+    S().projectStatusFilter = filterKey || "all";
+    R().renderAll();
+  };
+
+  window.openScopeAnalysis = function () {
+    const p = S().activeProject;
+    const hasReqs = (p?.requirements || []).length > 0;
+    S().activeView = "workflow";
+    S().currentStep = hasReqs ? 5 : 1;
+    window.toggleSidebar(false);
+    R().renderAll();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!hasReqs) {
+      showToast("Enter and analyze client requirements in Step 1 first.", "teal");
+    }
+  };
+
   window.goToStep = function (stepNum) {
+    S().activeView = "workflow";
     S().currentStep = Math.min(8, Math.max(1, Number(stepNum)));
     if (S().currentStep === 6 && !S().simState) initSimState();
     R().renderAll();
@@ -232,23 +322,27 @@
 
   window.dismissErrorBanner = function () {
     S().lastError = null;
-    R().renderDashboardStrip();
+    R().renderGlobalErrorBanner();
   };
 
   window.openSamplePreview = function (sampleKey) {
     if (!sampleKey) return;
     const found = S().samples.find((s) => s.sample_key === sampleKey);
     if (!found) return;
+    S().activeView = "workflow";
     S().currentStep = 1;
+    window.toggleSidebar(false);
     setActiveProject(JSON.parse(JSON.stringify(found)));
     showToast(`Loaded example: ${found.title}`, "teal");
   };
 
   window.startNewBlankProject = function () {
-    const curr = S().activeProject?.currency || "INR";
+    const curr = S().preferredCurrency || S().activeProject?.currency || "INR";
     const select = document.getElementById("sample-select");
     if (select) select.value = "";
+    S().activeView = "workflow";
     S().currentStep = 1;
+    window.toggleSidebar(false);
     setActiveProject(S().createEmptyDraftProject(curr));
     showToast("Started a new project.", "teal");
   };
@@ -262,6 +356,7 @@
       await refreshProjectsList();
       const select = document.getElementById("sample-select");
       if (select) select.value = "";
+      S().activeView = "workflow";
       setActiveProject(cloned);
       showToast("Saved an editable copy to your projects!", "emerald");
     } catch (err) {
@@ -270,33 +365,61 @@
   };
 
   window.setCurrency = async function (curr) {
+    S().preferredCurrency = curr;
     const p = S().activeProject;
-    if (!p || p.currency === curr) return;
-    const fxFromUsd = { USD: 1.0, INR: 84.0, EUR: 0.92, GBP: 0.79 };
+    if (!p || p.currency === curr) {
+      R().renderAll();
+      return;
+    }
+    const fxFromUsd = S().benchmarkCatalog?.billing_fx_from_usd || { USD: 1.0, INR: 84.0, EUR: 0.92, GBP: 0.79 };
     const prevRate = fxFromUsd[p.currency] || 1.0;
     const nextRate = fxFromUsd[curr] || 1.0;
-    const convertedBudget = Math.max(100, Math.round(((p.offered_budget || 0) / prevRate) * nextRate));
+    const convertedBudget = Math.max(0, Math.round(((p.offered_budget || 0) / prevRate) * nextRate));
 
     p.currency = curr;
     p.offered_budget = convertedBudget;
-    p.custom_hourly_rate = null;
 
     if (p.id && !p.is_sample && S().user) {
       try {
         const updated = await API().updateProject(p.id, {
           currency: curr,
           offered_budget: convertedBudget,
-          custom_hourly_rate: null,
         });
         setActiveProject(updated);
       } catch (err) {
         handleError(err);
         return;
       }
+    } else if (p.is_sample && p.sample_key) {
+      try {
+        const simRes = await API().simulateSample(p.sample_key, {
+          currency: curr,
+          offered_budget: convertedBudget,
+          developer_location: p.developer_location,
+          client_location: p.client_location,
+          market_segment: p.market_segment,
+          pricing_mode: p.pricing_mode || "multi_role_team",
+          persist: false,
+        });
+        p.feasibility = simRes.feasibility;
+        R().renderAll();
+      } catch (err) {
+        R().renderAll();
+      }
     } else {
       R().renderAll();
     }
-    showToast(`Switched currency to ${curr}`, "teal");
+    showToast(`Billing currency set to ${curr} (regional market rates preserved)`, "teal");
+  };
+
+  window.selectBenchmarkExplorerMarket = function (marketKey) {
+    S().selectedBenchmarkMarketKey = marketKey || "IN_domestic";
+    R().renderAll();
+  };
+
+  window.selectBenchmarkExplorerTier = function (tier) {
+    S().selectedBenchmarkTier = tier || "mid";
+    R().renderAll();
   };
 
   // ---------------------------------------------------------------------------
@@ -452,8 +575,11 @@
     API().setToken("");
     S().user = null;
     S().projectsList = [];
+    S().projectDetailsById = {};
+    S().activeView = "dashboard";
+    S().currentStep = 1;
     toggleAuthModal(false);
-    window.startNewBlankProject();
+    setActiveProject(S().createEmptyDraftProject(S().preferredCurrency || "INR"));
     showToast("Signed out.", "slate");
   };
 
@@ -532,6 +658,11 @@
       const select = document.getElementById("sample-select");
       if (select) select.value = "";
       toggleProjectsModal(false);
+      window.toggleSidebar(false);
+      const f = S().getActiveFeasibility(full);
+      const summary = S().getProjectDashboardSummary(full, f);
+      S().activeView = "workflow";
+      S().currentStep = (full.requirements || []).length > 0 ? summary.nextStep : 1;
       setActiveProject(full);
       showToast(`Opened ${full.title}`, "teal");
     } catch (err) {
@@ -542,9 +673,14 @@
   window.deleteSavedProject = async function (id) {
     try {
       await API().deleteProject(id);
+      if (S().projectDetailsById && S().projectDetailsById[id]) {
+        delete S().projectDetailsById[id];
+      }
       await refreshProjectsList();
       if (S().activeProject?.id === id) {
-        window.startNewBlankProject();
+        setActiveProject(S().createEmptyDraftProject(S().preferredCurrency || "INR"));
+      } else {
+        R().renderAll();
       }
       renderProjectsModalBody();
       showToast("Project deleted.", "slate");
@@ -557,13 +693,25 @@
   // Step 1 & 2: Intake & Requirement Analysis
   // ---------------------------------------------------------------------------
   window.updateDraftField = function (field, value) {
-    if (!S().activeProject || S().activeProject.is_sample) return;
-    S().activeProject[field] = value;
+    const p = S().activeProject;
+    if (!p || p.is_sample) return;
+    p[field] = value;
+    if (field === "developer_location" || field === "client_location") {
+      p.market_segment = S().inferMarketSegment(
+        p.developer_location || "IN",
+        p.client_location || p.developer_location || "IN"
+      );
+      R().renderStepView();
+    } else if (field === "market_segment" || field === "pricing_mode") {
+      R().renderStepView();
+    }
   };
 
   async function upsertProjectRecord() {
     const p = S().activeProject;
     validateIntakeFields(p);
+    const devLoc = p.developer_location || S().inferDefaultDevLocation(p.currency);
+    const cliLoc = p.client_location || devLoc;
     const payload = {
       title: p.title.trim(),
       client_name: p.client_name.trim(),
@@ -572,6 +720,10 @@
       raw_text: p.raw_text.trim(),
       offered_budget: Number(p.offered_budget),
       currency: p.currency,
+      developer_location: devLoc,
+      client_location: cliLoc,
+      market_segment: p.market_segment || S().inferMarketSegment(devLoc, cliLoc),
+      pricing_mode: p.pricing_mode || "multi_role_team",
       deadline_days: parseInt(p.deadline_days, 10),
       experience_tier: p.experience_tier,
       available_hours_per_day: Number(p.available_hours_per_day || 6.5),
@@ -751,6 +903,28 @@
     }
   };
 
+  window.updateProjectPricingConfig = async function (field, value) {
+    const p = S().activeProject;
+    if (!p || p.is_sample) return;
+    if (!p.id) {
+      updateDraftField(field, value);
+      return;
+    }
+    const patch = { [field]: value };
+    if (field === "developer_location" || field === "client_location") {
+      const nextDev = field === "developer_location" ? value : (p.developer_location || "IN");
+      const nextCli = field === "client_location" ? value : (p.client_location || nextDev);
+      patch.market_segment = S().inferMarketSegment(nextDev, nextCli);
+    }
+    try {
+      const updated = await API().updateProject(p.id, patch);
+      setActiveProject(updated);
+      showToast("Pricing market & mode updated.", "teal");
+    } catch (err) {
+      handleError(err);
+    }
+  };
+
   window.applyCustomHourlyRate = async function () {
     const p = S().activeProject;
     if (!p?.id || p.is_sample) return;
@@ -895,6 +1069,10 @@
         deadline_days: parseInt(d.deadline_days, 10),
         available_hours_per_day: Number(d.available_hours_per_day),
         experience_tier: d.experience_tier,
+        developer_location: d.developer_location,
+        client_location: d.client_location,
+        market_segment: d.market_segment,
+        pricing_mode: d.pricing_mode || "multi_role_team",
         revision_buffer_pct: Number(d.revision_buffer_pct),
         contingency_buffer_pct: Number(d.contingency_buffer_pct),
         feature_overrides: (p.requirements || []).map((r) => ({
@@ -966,6 +1144,8 @@
 
   function buildLocalSampleMarkdown(p) {
     const f = S().getActiveFeasibility(p);
+    const mp = f.market_profile || {};
+    const bench = f.benchmark || {};
     const confirmed = (p.requirements || []).filter((r) => r.included && r.status === "confirmed");
     return [
       `# Project Scope Brief: ${p.title}`,
@@ -978,6 +1158,13 @@
       "",
       "## Exclusions",
       ...(p.exclusions || []).map((e) => `- ${e}`),
+      "",
+      "## Market Pricing & Benchmark Provenance",
+      `- **Market:** ${mp.developer_location_label || "India"} (${mp.market_segment_label || "Domestic"}) -> Client: ${mp.client_location_label || "India"}`,
+      `- **Pricing Mode & Level:** ${mp.pricing_mode_label || "Multi-Role Team"} | ${f.assumptions?.tier_label || p.experience_tier}`,
+      `- **Billing Currency Alignment:** Native ${mp.native_currency || f.currency} -> Billing ${f.currency}${mp.billing_fx_applied ? ` via static FX ${mp.fx_rate} (updated ${mp.billing_fx_updated_date || "2026-12-19"}; not live FX)` : " (zero FX)"}`,
+      `- **Primary Source:** ${mp.primary_source_name || bench.source_name || "Market Benchmark"} (${mp.primary_publication_date || ""} | Verified ${mp.last_verified_date || "2026-12-19"})`,
+      `- **Disclaimer:** ${mp.salary_disclaimer || bench.salary_disclaimer || ""}`,
     ].join("\n");
   }
 
@@ -1116,6 +1303,7 @@
     if (event.key === "Escape") {
       toggleAuthModal(false);
       toggleProjectsModal(false);
+      toggleSidebar(false);
     }
   });
 

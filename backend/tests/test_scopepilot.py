@@ -454,3 +454,351 @@ def test_groq_defaults_and_env_overrides(monkeypatch):
     assert overridden.llm_fallback_models == "openai/gpt-oss-120b"
     assert overridden.llm_timeout_seconds == 40
     assert overridden.llm_candidate_models == ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+
+
+def test_hotel_management_three_scopes_role_math_and_preliminary_guard(test_env):
+    client, _ = test_env
+    headers = _register_and_headers(client, "hotel@example.com")
+
+    def create_and_analyze(title: str, raw_text: str):
+        created = client.post(
+            "/api/projects",
+            headers=headers,
+            json={
+                "title": title,
+                "client_name": "Lotus Inn",
+                "project_context": "Hotel Management",
+                "project_category": "web_app",
+                "raw_text": raw_text,
+                "offered_budget": 5000,
+                "currency": "INR",
+                "deadline_days": 14,
+                "experience_tier": "mid",
+                "available_hours_per_day": 6.5,
+            },
+        )
+        assert created.status_code == 201
+        pid = created.json()["id"]
+        analyzed = client.post(f"/api/projects/{pid}/analyze", headers=headers)
+        assert analyzed.status_code == 200
+        return analyzed.json()
+
+    # 0. Vague brief must stay preliminary and must NOT inflate to ~₹3.4L / 70 days
+    vague = create_and_analyze(
+        "Hotel Management (Unspecified)",
+        "We need a Hotel Management website for our property. Client budget is ₹5,000.",
+    )
+    vf = vague["feasibility"]
+    assert vf["scope_classification"]["tier"] == "basic_mvp"
+    assert vf["estimate_confidence"]["is_preliminary"] is True
+    assert vf["estimate_confidence"]["level"] == "Low"
+    assert vf["cost"]["expected"] < 60000
+    assert vf["timeline"]["total_working_days"] < 12
+
+    # 1. Basic MVP
+    mvp = create_and_analyze(
+        "Hotel Management — Basic MVP",
+        "We need a Hotel Management web app with room management, basic booking management, customer records, and a simple admin dashboard.",
+    )
+    mf = mvp["feasibility"]
+    assert mf["scope_classification"]["tier"] == "basic_mvp"
+    assert mf["counts"]["active"] == 4
+    assert mf["budget_status"]["tone"] == "rose"
+    assert mf["cost"]["budget_difference"] < 0  # ₹5,000 gap still honestly reported
+
+    # 2. Standard Application
+    std = create_and_analyze(
+        "Hotel Management — Standard",
+        "We need a Hotel Management platform with room management, booking management, customer records, Razorpay payment integration, staff management, housekeeping, and operational reporting.",
+    )
+    sf = std["feasibility"]
+    assert sf["scope_classification"]["tier"] == "standard"
+    assert sf["counts"]["active"] == 7
+
+    # 3. Enterprise Platform
+    ent = create_and_analyze(
+        "Hotel Management — Enterprise",
+        "We need an Enterprise Hotel Management platform with multi-property management, room and booking management, Razorpay checkout, staff management, housekeeping, advanced analytics, third-party OTA channel manager integrations, complex access control (RBAC), and workflow automation.",
+    )
+    ef = ent["feasibility"]
+    assert ef["scope_classification"]["tier"] == "enterprise"
+    assert ef["timeline"]["parallel_factor"] > mf["timeline"]["parallel_factor"]
+    assert ef["timeline"]["person_days"] > ef["timeline"]["total_working_days"]
+
+    # Verify strict monotonic scaling across Basic MVP < Standard < Enterprise
+    assert mf["hours"]["expected"] < sf["hours"]["expected"] < ef["hours"]["expected"]
+    assert mf["cost"]["expected"] < sf["cost"]["expected"] < ef["cost"]["expected"]
+    assert mf["timeline"]["total_working_days"] < sf["timeline"]["total_working_days"] < ef["timeline"]["total_working_days"]
+
+    # Verify every dollar/rupee traces strictly to Role Hours × Role Hourly Rate
+    for feas in (vf, mf, sf, ef):
+        assert len(feas["role_breakdown"]) == 6
+        role_sum = sum(r["cost"] for r in feas["role_breakdown"])
+        assert role_sum == feas["cost"]["expected"]
+        for r in feas["role_breakdown"]:
+            assert r["cost"] == round(r["hours"] * r["hourly_rate"])
+        assert feas["cost"]["low"] <= feas["cost"]["expected"] <= feas["cost"]["high"]
+        tl = feas["timeline"]
+        assert tl["dev_working_days"] + tl["integration_days"] + tl["testing_days"] + tl["deployment_days"] == tl["total_working_days"]
+
+    # 4. Dynamic recalculation: adding an enterprise feature to Basic MVP updates effort, cost & timeline
+    added = client.post(
+        f"/api/projects/{mvp['id']}/requirements",
+        headers=headers,
+        json={
+            "title": "Multi-Property Sync",
+            "category": "integration",
+            "complexity": "very_high",
+            "base_hours": 32,
+            "dep_buffer": 6,
+            "status": "confirmed",
+            "included": True,
+        },
+    ).json()
+    assert added["feasibility"]["hours"]["expected"] > mf["hours"]["expected"]
+    assert added["feasibility"]["cost"]["expected"] > mf["cost"]["expected"]
+    assert added["feasibility"]["scope_classification"]["tier"] in ("standard", "advanced", "enterprise")
+
+
+def test_market_grounded_countries_roles_modes_fx_independence_and_provenance(test_env):
+    from app.services.feasibility import calculate_feasibility
+    from app.services.market_benchmarks import (
+        BENCHMARK_ROLES,
+        VALID_DEVELOPER_LOCATIONS,
+        VALID_MARKET_SEGMENTS,
+        get_benchmark_catalog,
+        resolve_market_pricing,
+    )
+
+    client, _ = test_env
+
+    # 1. Verify configurable catalog structure for all 3 countries x 2 segments x 3 tiers x 6 roles
+    catalog = get_benchmark_catalog()
+    fx_meta = catalog["billing_fx_metadata"]
+    assert fx_meta["last_updated"] == "2026-12-19"
+    assert fx_meta["is_live"] is False
+    assert "not live" in fx_meta["disclaimer"].lower()
+
+    expected_currencies = {"IN_domestic": "INR", "IN_international": "USD", "US_domestic": "USD", "US_international": "USD", "GB_domestic": "GBP", "GB_international": "GBP"}
+    for dev_loc in VALID_DEVELOPER_LOCATIONS:  # IN, US, GB
+        for seg in VALID_MARKET_SEGMENTS:  # domestic, international
+            mkt_key = f"{dev_loc}_{seg}"
+            assert mkt_key in catalog["markets"]
+            mkt = catalog["markets"][mkt_key]
+            assert mkt["native_currency"] == expected_currencies[mkt_key]
+            assert len(mkt["salary_disclaimer"].strip()) > 15
+            if mkt_key in ("IN_domestic", "US_domestic"):
+                assert "employee" in mkt["salary_disclaimer"].lower()
+            if dev_loc == "GB":
+                assert mkt["intentional_parity"] is True
+                assert "gbp" in mkt["parity_note"].lower() and len(mkt["parity_note"].strip()) > 20
+            for role in BENCHMARK_ROLES:  # frontend, backend, full_stack, ui_ux, integration, qa
+                r_obj = mkt["roles"][role]
+                assert r_obj["source_name"]
+                assert r_obj["source_url"].startswith("https://")
+                assert r_obj["publication_date"]
+                assert r_obj["last_verified_date"]
+                assert len(r_obj.get("published_anchor", "").strip()) > 10
+                # All normalized 3x3 tier/band tables derive disaggregation/conversion and must be honestly labelled Derived
+                assert r_obj["data_basis"] == "derived_assumption"
+                assert r_obj["is_derived"] is True
+                for tier in ("junior", "mid", "senior"):
+                    band = r_obj[tier]
+                    assert 0 < band["low"] <= band["median"] <= band["high"]
+
+    # Ensure India domestic and India international are never accidentally mixed
+    in_dom = resolve_market_pricing(developer_location="IN", client_location="IN", experience_tier="mid", billing_currency="INR")
+    in_int = resolve_market_pricing(developer_location="IN", client_location="US", experience_tier="mid", billing_currency="USD")
+    assert in_dom["market_segment"] == "domestic" and in_dom["native_currency"] == "INR"
+    assert in_int["market_segment"] == "international" and in_int["native_currency"] == "USD"
+    # Even if India domestic is billed in USD, its underlying rate remains IN_domestic (converted via static FX), NOT IN_international
+    in_dom_usd = resolve_market_pricing(developer_location="IN", client_location="IN", experience_tier="mid", billing_currency="USD")
+    assert in_dom_usd["market_segment"] == "domestic"
+    assert in_dom_usd["native_currency"] == "INR"
+    assert in_dom_usd["billing_fx_applied"] is True
+    assert in_dom_usd["base_hourly_rate"] != in_int["base_hourly_rate"]
+
+    sample_reqs = [
+        {
+            "id": "r-1",
+            "req_code": "REQ-01",
+            "title": "Responsive Portal UI & Auth",
+            "status": "confirmed",
+            "complexity": "medium",
+            "base_hours": 14.0,
+            "dep_buffer": 2.0,
+            "included": True,
+        },
+        {
+            "id": "r-2",
+            "req_code": "REQ-02",
+            "title": "Stripe / Razorpay Payment Webhook",
+            "status": "confirmed",
+            "complexity": "high",
+            "base_hours": 16.0,
+            "dep_buffer": 4.0,
+            "included": True,
+        },
+    ]
+
+    # 2. Verify all 3 countries, experience levels & pricing modes preserve hours & timeline
+    for dev_loc in ("IN", "US", "GB"):
+        jr = calculate_feasibility(
+            requirements=sample_reqs,
+            offered_budget=5000,
+            currency="USD",
+            deadline_days=20,
+            experience_tier="junior",
+            available_hours_per_day=6.5,
+            developer_location=dev_loc,
+            client_location="US" if dev_loc != "US" else "GB",
+            pricing_mode="multi_role_team",
+            include_alternatives=False,
+        )
+        mid_team = calculate_feasibility(
+            requirements=sample_reqs,
+            offered_budget=5000,
+            currency="USD",
+            deadline_days=20,
+            experience_tier="mid",
+            available_hours_per_day=6.5,
+            developer_location=dev_loc,
+            client_location="US" if dev_loc != "US" else "GB",
+            pricing_mode="multi_role_team",
+            include_alternatives=False,
+        )
+        mid_solo = calculate_feasibility(
+            requirements=sample_reqs,
+            offered_budget=5000,
+            currency="USD",
+            deadline_days=20,
+            experience_tier="mid",
+            available_hours_per_day=6.5,
+            developer_location=dev_loc,
+            client_location="US" if dev_loc != "US" else "GB",
+            pricing_mode="solo_fullstack",
+            include_alternatives=False,
+        )
+        sr = calculate_feasibility(
+            requirements=sample_reqs,
+            offered_budget=5000,
+            currency="USD",
+            deadline_days=20,
+            experience_tier="senior",
+            available_hours_per_day=6.5,
+            developer_location=dev_loc,
+            client_location="US" if dev_loc != "US" else "GB",
+            pricing_mode="multi_role_team",
+            include_alternatives=False,
+        )
+        assert jr["assumptions"]["hourly_rate"] < mid_team["assumptions"]["hourly_rate"] < sr["assumptions"]["hourly_rate"]
+        # Pricing mode changes rates, NEVER estimated hours or working days
+        assert mid_solo["hours"]["expected"] == mid_team["hours"]["expected"]
+        assert mid_solo["timeline"]["total_working_days"] == mid_team["timeline"]["total_working_days"]
+        # Solo Full-Stack prices every workstream at the Full-Stack rate
+        fs_rate = mid_solo["benchmark"]["base_median_rate"]
+        assert all(rb["hourly_rate"] == round(fs_rate) for rb in mid_solo["role_breakdown"])
+        assert all(rb["benchmark_role"] == "full_stack" for rb in mid_solo["role_breakdown"])
+        # Multi-Role Team differentiates roles (UI/UX != Backend or QA)
+        team_rates = {rb["role"]: rb["hourly_rate"] for rb in mid_team["role_breakdown"]}
+        assert team_rates["ui_ux"] != team_rates["backend"]
+
+    # 3. Verify billing FX independence: switching billing currency (INR -> USD -> EUR -> GBP)
+    # converts output totals cleanly while underlying native regional rates stay fixed!
+    resolved_rates_by_curr = {}
+    for bill_curr in ("INR", "USD", "GBP", "EUR"):
+        res_us = resolve_market_pricing(
+            developer_location="US",
+            client_location="US",
+            market_segment="domestic",
+            pricing_mode="multi_role_team",
+            experience_tier="mid",
+            billing_currency=bill_curr,
+        )
+        resolved_rates_by_curr[bill_curr] = res_us
+        assert res_us["native_currency"] == "USD"
+        assert res_us["billing_currency"] == bill_curr
+        assert res_us["roles"]["frontend"]["native_median_rate"] == catalog["markets"]["US_domestic"]["roles"]["frontend"]["mid"]["median"]
+    assert resolved_rates_by_curr["USD"]["billing_fx_applied"] is False
+    assert resolved_rates_by_curr["EUR"]["billing_fx_applied"] is True
+    assert resolved_rates_by_curr["EUR"]["base_hourly_rate"] == round(
+        resolved_rates_by_curr["USD"]["base_hourly_rate"] * catalog["billing_fx_from_usd"]["EUR"]
+    )
+
+    # 4. End-to-end API checks: /api/benchmarks + project persistence + PATCH pricing_mode/location + simulate
+    b_res = client.get("/api/benchmarks")
+    assert b_res.status_code == 200
+    b_json = b_res.json()
+    assert set(["IN", "US", "GB"]).issubset(set(b_json["countries"].keys()))
+    assert set(["IN_domestic", "IN_international", "US_domestic", "US_international", "GB_domestic", "GB_international"]).issubset(
+        set(b_json["markets"].keys())
+    )
+
+    headers = _register_and_headers(client, "market@example.com")
+    created = client.post(
+        "/api/projects",
+        headers=headers,
+        json={
+            "title": "UK Export Portal",
+            "client_name": "London Client",
+            "raw_text": "Need an authenticated booking portal with Stripe payments and email confirmations.",
+            "offered_budget": 3500,
+            "currency": "GBP",
+            "developer_location": "IN",
+            "client_location": "GB",
+            "pricing_mode": "multi_role_team",
+            "deadline_days": 21,
+            "experience_tier": "mid",
+        },
+    )
+    assert created.status_code == 201, created.text
+    proj = created.json()
+    assert proj["developer_location"] == "IN"
+    assert proj["client_location"] == "GB"
+    assert proj["market_segment"] == "international"  # inferred cross-border
+    assert proj["pricing_mode"] == "multi_role_team"
+    assert proj["feasibility"]["market_profile"]["native_currency"] == "USD"
+    assert proj["feasibility"]["market_profile"]["billing_currency"] == "GBP"
+    assert proj["feasibility"]["market_profile"]["billing_fx_applied"] is True
+
+    # Switching pricing mode & market on persisted project updates cost while leaving dev_loc/segment decoupled from currency
+    switched = client.patch(
+        f"/api/projects/{proj['id']}",
+        headers=headers,
+        json={"developer_location": "GB", "client_location": "GB", "pricing_mode": "solo_fullstack"},
+    )
+    assert switched.status_code == 200
+    s_proj = switched.json()
+    assert s_proj["developer_location"] == "GB"
+    assert s_proj["market_segment"] == "domestic"
+    assert s_proj["pricing_mode"] == "solo_fullstack"
+    assert s_proj["feasibility"]["market_profile"]["native_currency"] == "GBP"
+    assert s_proj["feasibility"]["market_profile"]["billing_fx_applied"] is False
+    # Project cost band includes low/median/high market rate span
+    assert s_proj["feasibility"]["cost"]["rate_band_low"] <= s_proj["feasibility"]["cost"]["expected"] <= s_proj["feasibility"]["cost"]["rate_band_high"]
+
+    # Simulate switch between solo_fullstack and multi_role_team without persisting
+    sim = client.post(
+        f"/api/projects/{proj['id']}/simulate",
+        headers=headers,
+        json={"pricing_mode": "multi_role_team", "persist": False},
+    )
+    assert sim.status_code == 200
+    assert sim.json()["persisted"] is False
+    assert sim.json()["feasibility"]["market_profile"]["pricing_mode"] == "multi_role_team"
+
+    # 5. Export final brief -> verify market assumptions, FX disclosure, and provenance appear in quotation
+    brief = client.get(f"/api/projects/{proj['id']}/brief/export", headers=headers)
+    assert brief.status_code == 200
+    md = brief.json()["markdown"]
+    assert "Market Pricing, FX & Benchmark Provenance" in md
+    assert "United Kingdom" in md
+    assert "Primary Benchmark Source" in md
+
+    # 6. Preloaded samples backwards-compatibility check
+    samples_list = client.get("/api/samples").json()
+    sample_map = {s["sample_key"]: s for s in samples_list}
+    assert sample_map["ecommerce"]["developer_location"] == "IN" and sample_map["ecommerce"]["market_segment"] == "domestic"
+    assert sample_map["saas"]["developer_location"] == "US" and sample_map["saas"]["market_segment"] == "domestic"
+    assert sample_map["healthy"]["developer_location"] == "IN" and sample_map["healthy"]["market_segment"] == "domestic"
+

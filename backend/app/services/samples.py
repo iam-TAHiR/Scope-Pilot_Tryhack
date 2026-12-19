@@ -7,7 +7,8 @@ from typing import Any, Dict, List
 from sqlalchemy.orm import Session
 
 from app.models import Project, Requirement, ScopeBaseline, User
-from app.services.feasibility import calculate_feasibility
+from app.services.feasibility import calculate_feasibility, infer_market_segment
+from app.services.market_benchmarks import infer_default_developer_location
 
 
 RAW_SAMPLES: List[Dict[str, Any]] = [
@@ -24,6 +25,10 @@ RAW_SAMPLES: List[Dict[str, Any]] = [
         ),
         "offered_budget": 45000,
         "currency": "INR",
+        "developer_location": "IN",
+        "client_location": "IN",
+        "market_segment": "domestic",
+        "pricing_mode": "multi_role_team",
         "deadline_days": 10,
         "experience_tier": "mid",
         "available_hours_per_day": 6.5,
@@ -190,6 +195,10 @@ RAW_SAMPLES: List[Dict[str, Any]] = [
         ),
         "offered_budget": 2200,
         "currency": "USD",
+        "developer_location": "US",
+        "client_location": "US",
+        "market_segment": "domestic",
+        "pricing_mode": "multi_role_team",
         "deadline_days": 12,
         "experience_tier": "senior",
         "available_hours_per_day": 6.5,
@@ -429,6 +438,10 @@ RAW_SAMPLES: List[Dict[str, Any]] = [
 def get_sample_projects() -> List[Dict[str, Any]]:
     enriched: List[Dict[str, Any]] = []
     for sample in RAW_SAMPLES:
+        dev_loc = sample.get("developer_location") or infer_default_developer_location(sample["currency"])
+        cli_loc = sample.get("client_location") or dev_loc
+        mkt_seg = sample.get("market_segment") or infer_market_segment(dev_loc, cli_loc)
+        p_mode = sample.get("pricing_mode") or "multi_role_team"
         feasibility = calculate_feasibility(
             requirements=sample["requirements"],
             offered_budget=sample["offered_budget"],
@@ -437,8 +450,22 @@ def get_sample_projects() -> List[Dict[str, Any]]:
             experience_tier=sample["experience_tier"],
             available_hours_per_day=sample["available_hours_per_day"],
             project_category=sample.get("project_category", "web_app"),
+            developer_location=dev_loc,
+            client_location=cli_loc,
+            market_segment=mkt_seg,
+            pricing_mode=p_mode,
         )
-        enriched.append({**sample, "is_sample": True, "feasibility": feasibility})
+        enriched.append(
+            {
+                **sample,
+                "developer_location": dev_loc,
+                "client_location": cli_loc,
+                "market_segment": mkt_seg,
+                "pricing_mode": p_mode,
+                "is_sample": True,
+                "feasibility": feasibility,
+            }
+        )
     return enriched
 
 
@@ -468,6 +495,10 @@ def seed_demo_projects_for_user(db: Session, user: User) -> None:
             raw_text=sample["raw_text"],
             offered_budget=sample["offered_budget"],
             currency=sample["currency"],
+            developer_location=sample.get("developer_location", "IN"),
+            client_location=sample.get("client_location", "IN"),
+            market_segment=sample.get("market_segment", "domestic"),
+            pricing_mode=sample.get("pricing_mode", "multi_role_team"),
             deadline_days=sample["deadline_days"],
             experience_tier=sample["experience_tier"],
             available_hours_per_day=sample["available_hours_per_day"],
@@ -517,6 +548,10 @@ def seed_demo_projects_for_user(db: Session, user: User) -> None:
                 experience_tier=project.experience_tier,
                 available_hours_per_day=project.available_hours_per_day,
                 project_category=project.project_category,
+                developer_location=project.developer_location,
+                client_location=project.client_location,
+                market_segment=project.market_segment,
+                pricing_mode=project.pricing_mode,
                 include_alternatives=False,
             )
             db.add(

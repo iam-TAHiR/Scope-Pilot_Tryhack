@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Demo account toggle (allows judge sandbox login while keeping user isolation)
     enable_demo_account: bool = True
 
+    # Optional external path override for market-grounded benchmark configuration
+    benchmark_config_path: str = ""
+
     model_config = SettingsConfigDict(
         env_file=(str(ROOT_DIR / ".env"), str(BACKEND_DIR / ".env")),
         env_file_encoding="utf-8",

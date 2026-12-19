@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ScopePilot — Client Scope, Budget &amp; Timeline Planner</title>
+  <title>ScopePilot — Scope, Price &amp; Protect Client Projects</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,43 +22,139 @@
     };
   </script>
 </head>
-<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-teal-100 selection:text-teal-900 min-h-screen flex flex-col">
+<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-teal-100 selection:text-teal-900 min-h-screen flex">
 
   <!-- Toast Notifications -->
   <div id="toast-container" aria-live="polite" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
 
-  <!-- SaaS Top Header -->
-  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-slate-200 no-print">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
-        <!-- Distinctive Brand Identity -->
-        <a href="#top" onclick="goToStep(1); return false;" class="flex items-center gap-3 group focus:outline-none">
-          <div class="w-9 h-9 rounded-xl bg-slate-900 text-teal-400 flex items-center justify-center shrink-0 border border-slate-800 shadow-sm group-hover:bg-teal-700 group-hover:text-white group-hover:border-teal-700 transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.97-3.05 9.23-7 10.75C8.05 20.23 5 15.97 5 11V6l7-3z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12.2l1.8 1.8 3.7-4" />
-            </svg>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="text-base font-bold tracking-tight text-slate-900 leading-none">ScopePilot</span>
-              <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider bg-teal-50 text-teal-700 border border-teal-200">
-                Scope Guard
-              </span>
-            </div>
-            <p class="text-[11px] sm:text-xs text-slate-500 mt-0.5 hidden sm:block leading-tight">
-              Pre-commit scope, pricing &amp; change protection
-            </p>
-          </div>
-        </a>
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-sm hidden lg:hidden"></div>
 
-        <!-- Compact Global Controls -->
-        <div class="flex flex-wrap items-center gap-2">
+  <!-- Left SaaS Sidebar Navigation -->
+  <aside id="app-sidebar" aria-label="Main navigation"
+    class="fixed inset-y-0 left-0 z-50 w-60 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out no-print">
+    <!-- Sidebar Brand -->
+    <div class="h-14 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+      <a href="#dashboard" onclick="goToView('dashboard'); return false;" class="flex items-center gap-2.5 focus:outline-none">
+        <div class="w-8 h-8 rounded-lg bg-slate-900 text-teal-400 flex items-center justify-center shrink-0 border border-slate-800">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.97-3.05 9.23-7 10.75C8.05 20.23 5 15.97 5 11V6l7-3z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12.2l1.8 1.8 3.7-4" />
+          </svg>
+        </div>
+        <div>
+          <div class="text-sm font-bold tracking-tight text-slate-900 leading-none">ScopePilot</div>
+          <div class="text-[10px] font-medium text-slate-500 mt-0.5">Scope &amp; Feasibility</div>
+        </div>
+      </a>
+      <button type="button" onclick="toggleSidebar(false)" aria-label="Close navigation menu"
+        class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Primary Sidebar Links -->
+    <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <div class="space-y-1">
+        <div class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Workspace</div>
+        <button type="button" data-nav="dashboard" onclick="goToView('dashboard')" class="sp-nav-item is-active">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="9" rx="1.5" />
+            <rect x="14" y="3" width="7" height="5" rx="1.5" />
+            <rect x="14" y="12" width="7" height="9" rx="1.5" />
+            <rect x="3" y="16" width="7" height="5" rx="1.5" />
+          </svg>
+          <span>Dashboard</span>
+        </button>
+
+        <button type="button" data-nav="projects" onclick="goToView('projects')" class="sp-nav-item justify-between">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+            </svg>
+            <span>My Projects</span>
+          </span>
+          <span id="sidebar-project-count" class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono text-[10px] leading-none">0</span>
+        </button>
+
+        <button type="button" data-nav="new" onclick="startNewBlankProject()" class="sp-nav-item">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />
+          </svg>
+          <span>New Project</span>
+        </button>
+
+        <button type="button" data-nav="analysis" onclick="openScopeAnalysis()" class="sp-nav-item">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          <span>Scope Analysis</span>
+        </button>
+      </div>
+
+      <div class="space-y-1 pt-3 border-t border-slate-200/80">
+        <div class="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Preferences</div>
+        <button type="button" data-nav="settings" onclick="goToView('settings')" class="sp-nav-item">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          <span>Settings</span>
+        </button>
+
+        <button type="button" data-nav="help" onclick="goToView('help')" class="sp-nav-item">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3m.08 4h.01" />
+          </svg>
+          <span>Help &amp; Support</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Sidebar Footer Account Summary -->
+    <div id="sidebar-account-card" class="p-3 border-t border-slate-200 bg-slate-50/70 shrink-0 text-xs"></div>
+  </aside>
+
+  <!-- Main Content Shell -->
+  <div id="app-shell-main" class="flex-1 flex flex-col min-w-0 lg:pl-60">
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 no-print">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
+        <!-- Left: Mobile Sidebar Toggle + Branding / Search -->
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <button type="button" onclick="toggleSidebar(true)" aria-label="Open navigation menu"
+            class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shrink-0 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+
+          <!-- Compact Mobile Brand -->
+          <a href="#dashboard" onclick="goToView('dashboard'); return false;" class="lg:hidden flex items-center gap-2 shrink-0">
+            <span class="text-sm font-bold tracking-tight text-slate-900">ScopePilot</span>
+          </a>
+
+          <!-- Project Search -->
+          <div class="relative flex-1 max-w-xs hidden sm:block">
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path stroke-linecap="round" d="M21 21l-4.35-4.35" />
+            </svg>
+            <input id="project-search-input" type="search" placeholder="Search projects or clients..."
+              aria-label="Search projects"
+              oninput="setProjectSearch(this.value)"
+              class="w-full h-9 pl-8 pr-3 rounded-lg border border-slate-200 bg-slate-50 focus:bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+
+        <!-- Right: Global Controls -->
+        <div class="flex items-center gap-2 shrink-0">
           <!-- Example Selector -->
-          <div class="inline-flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2 h-9 focus-within:ring-2 focus-within:ring-teal-500">
-            <span class="text-[11px] font-medium text-slate-400 mr-1.5 hidden md:inline">Example</span>
+          <div class="hidden md:inline-flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2 h-9 focus-within:ring-2 focus-within:ring-teal-500">
+            <span class="text-[11px] font-medium text-slate-400 mr-1.5 hidden lg:inline">Example</span>
             <select id="sample-select" aria-label="Load an example project" onchange="openSamplePreview(this.value)"
-              class="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer max-w-[145px] sm:max-w-[185px]">
+              class="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer max-w-[140px] lg:max-w-[165px]">
               <option value="">Try an Example...</option>
               <option value="ecommerce">Online Store (INR)</option>
               <option value="saas">SaaS MVP (USD)</option>
@@ -77,12 +173,9 @@
             </select>
           </div>
 
-          <!-- Projects Navigation -->
-          <button type="button" onclick="toggleProjectsModal(true)"
-            class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 border border-slate-300 transition cursor-pointer">
-            <svg class="w-3.5 h-3.5 text-slate-500 hidden sm:inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h5l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
-            </svg>
+          <!-- Projects Shortcut -->
+          <button type="button" onclick="goToView('projects')"
+            class="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 border border-slate-300 transition cursor-pointer">
             <span>Projects</span>
             <span id="project-count-pill" class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono text-[10px] leading-none">0</span>
           </button>
@@ -101,46 +194,64 @@
           </button>
         </div>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <!-- 8-Step Progress Navigation -->
-  <nav class="bg-white border-b border-slate-200 no-print" aria-label="Project workflow steps">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5">
-      <div id="stepper-container" class="stepper-scroll flex items-stretch gap-1.5 overflow-x-auto pb-1 lg:pb-0"></div>
-    </div>
-  </nav>
+    <!-- Primary Workspace Body -->
+    <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+      <!-- Global Error Banner (always visible if an error occurs) -->
+      <div id="global-error-container" class="no-print mb-4"></div>
 
-  <!-- Main Workspace -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5">
-    <!-- Actionable Project Overview Banner -->
-    <div id="dashboard-strip-container" class="no-print space-y-3"></div>
+      <!-- View 1: Home Dashboard / Projects / Settings / Help -->
+      <div id="dashboard-view-container" class="step-fade space-y-6"></div>
 
-    <!-- Active Step Content -->
-    <div id="step-view-container" class="step-fade"></div>
+      <!-- View 2: Existing 8-Step ScopePilot Project Workflow -->
+      <div id="workflow-workspace" class="hidden space-y-5">
+        <!-- Return to Dashboard Bar + 8-Step Workflow Navigation -->
+        <div class="space-y-3 no-print">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onclick="goToView('dashboard')"
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-teal-700 transition cursor-pointer">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+              <span>Back to Dashboard</span>
+            </button>
+            <span class="text-[11px] font-medium text-slate-400">8-Step Project Evaluation Workflow</span>
+          </div>
 
-    <!-- Bottom Step Navigation -->
-    <div class="flex items-center justify-between pt-4 pb-8 border-t border-slate-200 no-print">
-      <button id="prev-step-btn" type="button" onclick="changeStep(-1)"
-        class="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-        <span>Back</span>
-      </button>
-      <div class="text-xs text-slate-500 font-medium tabular-nums">
-        Step <span id="footer-step-num" class="font-semibold text-slate-700">1</span> of 8
+          <nav class="sp-card px-3 py-2.5" aria-label="Project workflow steps">
+            <div id="stepper-container" class="stepper-scroll flex items-stretch gap-1.5 overflow-x-auto pb-1 lg:pb-0"></div>
+          </nav>
+        </div>
+
+        <!-- Actionable Project Overview Banner -->
+        <div id="dashboard-strip-container" class="no-print space-y-3"></div>
+
+        <!-- Active Step Content -->
+        <div id="step-view-container" class="step-fade"></div>
+
+        <!-- Bottom Step Navigation -->
+        <div class="flex items-center justify-between pt-4 pb-8 border-t border-slate-200 no-print">
+          <button id="prev-step-btn" type="button" onclick="changeStep(-1)"
+            class="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            <span>Back</span>
+          </button>
+          <div class="text-xs text-slate-500 font-medium tabular-nums">
+            Step <span id="footer-step-num" class="font-semibold text-slate-700">1</span> of 8
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="footer-complete-badge" class="hidden items-center gap-1.5 h-9 px-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+              ✓ Scope Protected
+            </span>
+            <button id="next-step-btn" type="button" onclick="changeStep(1)"
+              class="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-teal-600 text-white text-xs sm:text-sm font-semibold hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
+              <span id="next-step-label">Next</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
-      <div class="flex items-center gap-2">
-        <span id="footer-complete-badge" class="hidden items-center gap-1.5 h-9 px-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
-          ✓ Scope Protected
-        </span>
-        <button id="next-step-btn" type="button" onclick="changeStep(1)"
-          class="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-teal-600 text-white text-xs sm:text-sm font-semibold hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">
-          <span id="next-step-label">Next</span>
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-        </button>
-      </div>
-    </div>
-  </main>
+    </main>
+  </div>
 
   <!-- Account Modal -->
   <div id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title"
@@ -160,7 +271,7 @@
     </div>
   </div>
 
-  <!-- Saved Projects Modal -->
+  <!-- Saved Projects Modal (retained for quick compatibility) -->
   <div id="projects-modal" role="dialog" aria-modal="true" aria-labelledby="projects-modal-title"
     class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl border border-slate-200 overflow-hidden">

@@ -1,0 +1,652 @@
+{
+  "schema_version": "2026.2",
+  "last_verified_date": "2026-12-19",
+  "currencies": {
+    "INR": { "symbol": "₹", "code": "INR", "label": "Indian Rupee (INR)" },
+    "USD": { "symbol": "$", "code": "USD", "label": "US Dollar (USD)" },
+    "GBP": { "symbol": "£", "code": "GBP", "label": "British Pound (GBP)" },
+    "EUR": { "symbol": "€", "code": "EUR", "label": "Euro (EUR)" }
+  },
+  "billing_fx_from_usd": {
+    "USD": 1.0,
+    "INR": 84.0,
+    "GBP": 0.79,
+    "EUR": 0.92
+  },
+  "billing_fx_metadata": {
+    "last_updated": "2026-12-19",
+    "is_live": false,
+    "basis": "static_reference",
+    "disclaimer": "Static illustrative billing FX reference rates (1 USD = 84.00 INR / 0.79 GBP / 0.92 EUR; updated 2026-12-19; NOT live market exchange rates). Used solely to convert resolved quotes into the requested billing currency without changing underlying regional developer rates."
+  },
+  "countries": {
+    "IN": {
+      "code": "IN",
+      "label": "India",
+      "default_currency": "INR",
+      "international_currency": "USD"
+    },
+    "US": {
+      "code": "US",
+      "label": "United States",
+      "default_currency": "USD",
+      "international_currency": "USD"
+    },
+    "GB": {
+      "code": "GB",
+      "label": "United Kingdom",
+      "default_currency": "GBP",
+      "international_currency": "GBP"
+    }
+  },
+  "client_locations": {
+    "IN": "India",
+    "US": "United States",
+    "GB": "United Kingdom",
+    "GLOBAL": "Global / Other Region"
+  },
+  "markets": {
+    "IN_domestic": {
+      "country_code": "IN",
+      "country_label": "India",
+      "segment": "domestic",
+      "segment_label": "Domestic (India Client)",
+      "native_currency": "INR",
+      "intentional_parity": false,
+      "salary_disclaimer": "Derived freelance/consulting bands in INR, NOT raw full-time employee CTC wages. No primary survey publishes a clean per-role Junior/Mid/Senior INR freelance table verbatim.",
+      "tiers": {
+        "junior": { "label": "Junior (0–2 yrs)", "speed_factor": 1.2, "default_daily_hours": 6.0 },
+        "mid": { "label": "Intermediate (3–5 yrs)", "speed_factor": 1.0, "default_daily_hours": 6.5 },
+        "senior": { "label": "Senior (6+ yrs)", "speed_factor": 0.85, "default_daily_hours": 6.5 }
+      },
+      "roles": {
+        "frontend": {
+          "label": "Frontend Developer",
+          "junior": { "low": 450, "median": 650, "high": 900 },
+          "mid": { "low": 1000, "median": 1350, "high": 1800 },
+          "senior": { "low": 1900, "median": 2600, "high": 3500 },
+          "published_anchor": "Payoneer Freelancer Income Report: India aggregate average ~$19/hr (~₹1,550–₹1,600/hr across levels).",
+          "source_name": "Payoneer Freelancer Income Benchmark + India Domestic Index",
+          "source_url": "https://www.payoneer.com",
+          "publication_date": "2025-01-15",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived tier and Low/Median/High split grounded in Payoneer's aggregate India freelancer average (~$19/hr); not a directly published role-tier table."
+        },
+        "backend": {
+          "label": "Backend Developer",
+          "junior": { "low": 500, "median": 700, "high": 950 },
+          "mid": { "low": 1100, "median": 1500, "high": 2000 },
+          "senior": { "low": 2100, "median": 2900, "high": 3800 },
+          "published_anchor": "Payoneer Freelancer Income Report: India aggregate average ~$19/hr (~₹1,550–₹1,600/hr).",
+          "source_name": "Payoneer Freelancer Income Benchmark + India Domestic Index",
+          "source_url": "https://www.payoneer.com",
+          "publication_date": "2025-01-15",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived domestic INR backend rate bands grounded in Payoneer India average (~₹1,550–₹1,600/hr mid baseline) with API/database complexity spread."
+        },
+        "full_stack": {
+          "label": "Full-Stack Developer",
+          "junior": { "low": 500, "median": 680, "high": 950 },
+          "mid": { "low": 1050, "median": 1450, "high": 1950 },
+          "senior": { "low": 2000, "median": 2800, "high": 3600 },
+          "published_anchor": "Payoneer Freelancer Income Report: India aggregate average ~$19/hr (~₹1,550–₹1,600/hr).",
+          "source_name": "Payoneer Freelancer Income Report (India Baseline)",
+          "source_url": "https://www.payoneer.com",
+          "publication_date": "2025-01-15",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived domestic SMB indie full-stack bands centered near Payoneer's India aggregate average (~₹1,550/hr); Junior/Mid/Senior spread is a modeling assumption."
+        },
+        "ui_ux": {
+          "label": "UI/UX Designer",
+          "junior": { "low": 400, "median": 600, "high": 850 },
+          "mid": { "low": 850, "median": 1200, "high": 1650 },
+          "senior": { "low": 1600, "median": 2200, "high": 3000 },
+          "published_anchor": "Derived ~0.82x–0.85x relative to domestic India full-stack indie baseline; Upwork design guide gives global USD bands.",
+          "source_name": "India Domestic Freelance Design Index (Derived)",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived assumption scaling domestic engineering baseline (~0.80–0.85x) against local freelance product design billing ranges."
+        },
+        "integration": {
+          "label": "Integration / API Specialist",
+          "junior": { "low": 500, "median": 700, "high": 950 },
+          "mid": { "low": 1100, "median": 1500, "high": 2000 },
+          "senior": { "low": 2100, "median": 2900, "high": 3800 },
+          "published_anchor": "Mapped at 1:1 parity with India Domestic Backend Developer derived table.",
+          "source_name": "Backend / API Parity (Derived Assumption)",
+          "source_url": "https://www.payoneer.com",
+          "publication_date": "2025-01-15",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Primary surveys do not report a standalone Integration Engineer rate; mapped deterministically to Backend Developer parity."
+        },
+        "qa": {
+          "label": "QA / Test Engineer",
+          "junior": { "low": 350, "median": 500, "high": 700 },
+          "mid": { "low": 700, "median": 1000, "high": 1350 },
+          "senior": { "low": 1400, "median": 1900, "high": 2600 },
+          "published_anchor": "Derived ~0.68x–0.70x of domestic INR developer median based on manual-to-automation QA market ratios.",
+          "source_name": "India Domestic QA / SDET Freelance Derivation",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived from manual-to-automation QA market ratios applied to domestic INR indie developer bands."
+        }
+      }
+    },
+    "IN_international": {
+      "country_code": "IN",
+      "country_label": "India",
+      "segment": "international",
+      "segment_label": "International Export (Cross-Border)",
+      "native_currency": "USD",
+      "intentional_parity": false,
+      "salary_disclaimer": "Cross-border USD client billing rates for Indian agencies/freelancers exporting services globally; strictly separate from domestic INR freelance bands and employee salaries.",
+      "tiers": {
+        "junior": { "label": "Junior (0–2 yrs)", "speed_factor": 1.2, "default_daily_hours": 6.0 },
+        "mid": { "label": "Intermediate (3–5 yrs)", "speed_factor": 1.0, "default_daily_hours": 6.5 },
+        "senior": { "label": "Senior (6+ yrs)", "speed_factor": 0.85, "default_daily_hours": 6.5 }
+      },
+      "roles": {
+        "frontend": {
+          "label": "Frontend Developer",
+          "junior": { "low": 15, "median": 20, "high": 28 },
+          "mid": { "low": 25, "median": 35, "high": 48 },
+          "senior": { "low": 40, "median": 55, "high": 70 },
+          "published_anchor": "Clutch.co India avg $25–$49/hr; Arc.dev India vetted remote range $25–$60+/hr.",
+          "source_name": "Clutch.co India Pricing Guide & Arc.dev Survey",
+          "source_url": "https://clutch.co/developers/pricing",
+          "publication_date": "2026-09-21",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived role-and-tier matrix anchored inside published aggregate bands (Clutch India $25–$49/hr; Arc.dev India remote $25–$60/hr)."
+        },
+        "backend": {
+          "label": "Backend Developer",
+          "junior": { "low": 16, "median": 22, "high": 30 },
+          "mid": { "low": 28, "median": 38, "high": 52 },
+          "senior": { "low": 45, "median": 60, "high": 75 },
+          "published_anchor": "Arc.dev India vetted remote $25–$60/hr (up to ~$72/hr senior); Clutch India index $25–$49/hr.",
+          "source_name": "Clutch.co India Pricing Guide & Arc.dev Survey",
+          "source_url": "https://arc.dev/freelance-developer-rates",
+          "publication_date": "2026-05-26",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived Junior/Mid/Senior Backend cells interpolated from published aggregate Arc.dev India remote ($25–$60/hr) & Clutch India ($25–$49/hr) guides."
+        },
+        "full_stack": {
+          "label": "Full-Stack Developer",
+          "junior": { "low": 15, "median": 22, "high": 30 },
+          "mid": { "low": 25, "median": 36, "high": 50 },
+          "senior": { "low": 42, "median": 58, "high": 72 },
+          "published_anchor": "Clutch.co India index $25–$49/hr; Arc.dev India vetted remote $25–$60+/hr.",
+          "source_name": "Clutch.co India Index & Arc.dev Survey",
+          "source_url": "https://clutch.co/developers/pricing",
+          "publication_date": "2026-09-21",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived Low/Median/High cells per seniority tier anchored in published Clutch India ($25–$49/hr) and Arc.dev India ($25–$60+/hr) survey ranges."
+        },
+        "ui_ux": {
+          "label": "UI/UX Designer",
+          "junior": { "low": 12, "median": 18, "high": 25 },
+          "mid": { "low": 22, "median": 30, "high": 42 },
+          "senior": { "low": 35, "median": 48, "high": 65 },
+          "published_anchor": "Upwork UI/UX Design guide: $15–$45/hr general, $50+/hr expert.",
+          "source_name": "Upwork UI/UX Design Resource Guide (Export Derived)",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived tier spread anchored in Upwork UI/UX marketplace bands ($15–$45/hr general, $50+/hr expert) for export work."
+        },
+        "integration": {
+          "label": "Integration / API Specialist",
+          "junior": { "low": 16, "median": 22, "high": 30 },
+          "mid": { "low": 28, "median": 38, "high": 52 },
+          "senior": { "low": 45, "median": 60, "high": 75 },
+          "published_anchor": "Mapped at parity with India International Backend Developer ($28–$60/hr mid-to-senior).",
+          "source_name": "Backend / API Parity (Derived Assumption)",
+          "source_url": "https://arc.dev/freelance-developer-rates",
+          "publication_date": "2026-05-26",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Mapped to India International Backend Developer parity; standalone integration survey not published."
+        },
+        "qa": {
+          "label": "QA / Test Engineer",
+          "junior": { "low": 10, "median": 15, "high": 20 },
+          "mid": { "low": 18, "median": 25, "high": 35 },
+          "senior": { "low": 30, "median": 42, "high": 55 },
+          "published_anchor": "Upwork QA cost guide: $12–$20/hr manual QA, $20–$60/hr automation QA.",
+          "source_name": "Upwork QA & Testing Cost Guide (Derived Tier Split)",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived tier breakdown anchored in published Upwork manual QA ($12–$20/hr) and automation QA ($20–$60/hr) bands."
+        }
+      }
+    },
+    "US_domestic": {
+      "country_code": "US",
+      "country_label": "United States",
+      "segment": "domestic",
+      "segment_label": "Domestic (US Onshore)",
+      "native_currency": "USD",
+      "intentional_parity": false,
+      "salary_disclaimer": "Onshore freelance/contractor rates in USD; BLS OEWS May 2025 W-2 employee wages ($64.44/hr Software Dev) are treated strictly as context, not direct freelance billing rates.",
+      "tiers": {
+        "junior": { "label": "Junior (0–2 yrs)", "speed_factor": 1.2, "default_daily_hours": 6.0 },
+        "mid": { "label": "Intermediate (3–5 yrs)", "speed_factor": 1.0, "default_daily_hours": 6.5 },
+        "senior": { "label": "Senior (6+ yrs)", "speed_factor": 0.85, "default_daily_hours": 6.5 }
+      },
+      "roles": {
+        "frontend": {
+          "label": "Frontend Developer",
+          "junior": { "low": 35, "median": 48, "high": 60 },
+          "mid": { "low": 60, "median": 80, "high": 98 },
+          "senior": { "low": 95, "median": 125, "high": 160 },
+          "published_anchor": "Arc.dev North America aggregate ~$60–$110 mid & $100–$180 senior; Upwork general ranges.",
+          "source_name": "Arc.dev Freelance Rates & Upwork US Bands",
+          "source_url": "https://arc.dev/freelance-developer-rates",
+          "publication_date": "2026-05-26",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived Low/Median/High cells anchored in Arc.dev & Upwork US freelance frontend ranges ($35–$60 junior, $55–$95 mid, $90–$160+ senior)."
+        },
+        "backend": {
+          "label": "Backend Developer",
+          "junior": { "low": 40, "median": 55, "high": 70 },
+          "mid": { "low": 68, "median": 92, "high": 115 },
+          "senior": { "low": 105, "median": 140, "high": 180 },
+          "published_anchor": "Arc.dev North America averages ~$82–$130+/hr; vetted senior US backend up to $180/hr.",
+          "source_name": "Arc.dev North America Freelance Rates Guide",
+          "source_url": "https://arc.dev/freelance-developer-rates",
+          "publication_date": "2026-05-26",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived tier quartiles anchored in published Arc.dev North America averages ($82–$130+/hr) and senior bands ($100–$180/hr)."
+        },
+        "full_stack": {
+          "label": "Full-Stack Developer",
+          "junior": { "low": 38, "median": 50, "high": 65 },
+          "mid": { "low": 62, "median": 86, "high": 110 },
+          "senior": { "low": 100, "median": 135, "high": 175 },
+          "published_anchor": "Arc.dev North America ($60–$110 mid, $100–$180 senior) & Clutch.co US mid-market ($50–$99/hr, enterprise $100–$200/hr).",
+          "source_name": "Arc.dev Rates Guide & Clutch.co US Agency Guide",
+          "source_url": "https://clutch.co/developers/pricing",
+          "publication_date": "2026-09-21",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived Low/Median/High cells reconciled across Arc.dev ($60–$110 mid, $100–$180 senior) and Clutch US mid-market ($50–$99/hr) guides."
+        },
+        "ui_ux": {
+          "label": "UI/UX Designer",
+          "junior": { "low": 30, "median": 40, "high": 50 },
+          "mid": { "low": 48, "median": 68, "high": 90 },
+          "senior": { "low": 80, "median": 110, "high": 140 },
+          "published_anchor": "Upwork US freelance UI/UX contractor bands (~$45–$85/hr mid, $80–$140/hr senior).",
+          "source_name": "Upwork & US Freelance UI/UX Design Benchmarks",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived Low/Median/High cells anchored in Upwork US freelance UI/UX contractor ranges ($45–$85/hr mid, $80–$140/hr senior)."
+        },
+        "integration": {
+          "label": "Integration / API Specialist",
+          "junior": { "low": 40, "median": 55, "high": 70 },
+          "mid": { "low": 68, "median": 92, "high": 115 },
+          "senior": { "low": 105, "median": 140, "high": 180 },
+          "published_anchor": "Mapped at parity with US Domestic Backend Developer rates.",
+          "source_name": "US Backend / API Parity (Derived Assumption)",
+          "source_url": "https://arc.dev/freelance-developer-rates",
+          "publication_date": "2026-05-26",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived assumption: mapped to US Backend Developer rates because published surveys do not isolate Integration Engineer."
+        },
+        "qa": {
+          "label": "QA / Test Engineer",
+          "junior": { "low": 28, "median": 38, "high": 48 },
+          "mid": { "low": 45, "median": 60, "high": 78 },
+          "senior": { "low": 70, "median": 95, "high": 120 },
+          "published_anchor": "Upwork QA automation ($20–$60/hr) and US SDET contractor ranges ($70–$120/hr senior).",
+          "source_name": "Upwork Automation QA Guide & US SDET Ranges",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived tier cells grounded in Upwork QA automation ($20–$60/hr) and US SDET contractor ranges ($70–$120/hr senior)."
+        }
+      }
+    },
+    "US_international": {
+      "country_code": "US",
+      "country_label": "United States",
+      "segment": "international",
+      "segment_label": "International Remote (Global Marketplaces)",
+      "native_currency": "USD",
+      "intentional_parity": false,
+      "salary_disclaimer": "Remote marketplace rates for US developers billing global clients (distinct from onshore US agency rates).",
+      "tiers": {
+        "junior": { "label": "Junior (0–2 yrs)", "speed_factor": 1.2, "default_daily_hours": 6.0 },
+        "mid": { "label": "Intermediate (3–5 yrs)", "speed_factor": 1.0, "default_daily_hours": 6.5 },
+        "senior": { "label": "Senior (6+ yrs)", "speed_factor": 0.85, "default_daily_hours": 6.5 }
+      },
+      "roles": {
+        "frontend": {
+          "label": "Frontend Developer",
+          "junior": { "low": 25, "median": 35, "high": 50 },
+          "mid": { "low": 45, "median": 65, "high": 85 },
+          "senior": { "low": 75, "median": 105, "high": 145 },
+          "published_anchor": "Upwork global web developer tiers: entry $20–$40, intermediate $40–$70, expert $70–$150+/hr.",
+          "source_name": "Upwork Global Software Hiring Guide & Arc.dev",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived Frontend Low/Median/High cells anchored inside published Upwork global bands (entry $20–$40, intermediate $40–$70, expert $70–$150+/hr)."
+        },
+        "backend": {
+          "label": "Backend Developer",
+          "junior": { "low": 28, "median": 40, "high": 55 },
+          "mid": { "low": 50, "median": 70, "high": 95 },
+          "senior": { "low": 80, "median": 115, "high": 155 },
+          "published_anchor": "Upwork intermediate/expert ($40–$150+/hr) & Arc.dev global survey ($60–$110 mid, $100–$180 senior).",
+          "source_name": "Upwork & Arc.dev Global Remote Benchmarks",
+          "source_url": "https://arc.dev/freelance-developer-rates",
+          "publication_date": "2026-05-26",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived global remote marketplace tiers reconciled between Upwork intermediate/expert and Arc.dev developer survey."
+        },
+        "full_stack": {
+          "label": "Full-Stack Developer",
+          "junior": { "low": 25, "median": 38, "high": 52 },
+          "mid": { "low": 48, "median": 68, "high": 92 },
+          "senior": { "low": 78, "median": 110, "high": 150 },
+          "published_anchor": "Upwork global ($20–$40 / $40–$70 / $70–$150+) & Arc.dev ($30–$60 / $60–$110 / $100–$180).",
+          "source_name": "Upwork & Arc.dev Global Remote Benchmarks",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived Low/Median/High cells anchored across Upwork ($20–$40 / $40–$70 / $70–$150+) and Arc.dev ($30–$60 / $60–$110 / $100–$180) tiers."
+        },
+        "ui_ux": {
+          "label": "UI/UX Designer",
+          "junior": { "low": 20, "median": 28, "high": 38 },
+          "mid": { "low": 35, "median": 48, "high": 65 },
+          "senior": { "low": 60, "median": 85, "high": 120 },
+          "published_anchor": "Upwork UI/UX designer guide: $15–$45/hr intermediate, $50–$100+/hr specialist.",
+          "source_name": "Upwork UI/UX Designer Hiring Guide",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived tier medians anchored in published Upwork UI/UX marketplace benchmarks ($15–$45/hr intermediate, $50–$100+/hr specialist)."
+        },
+        "integration": {
+          "label": "Integration / API Specialist",
+          "junior": { "low": 28, "median": 40, "high": 55 },
+          "mid": { "low": 50, "median": 70, "high": 95 },
+          "senior": { "low": 80, "median": 115, "high": 155 },
+          "published_anchor": "Mapped at parity with Global Remote Backend Developer.",
+          "source_name": "Backend / API Parity (Derived Assumption)",
+          "source_url": "https://arc.dev/freelance-developer-rates",
+          "publication_date": "2026-05-26",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived assumption: mapped to Global Remote Backend parity."
+        },
+        "qa": {
+          "label": "QA / Test Engineer",
+          "junior": { "low": 15, "median": 22, "high": 30 },
+          "mid": { "low": 28, "median": 38, "high": 55 },
+          "senior": { "low": 50, "median": 70, "high": 95 },
+          "published_anchor": "Upwork QA guide: $12–$20/hr manual, $20–$60/hr automation ($35/hr median), $60–$100+/hr lead.",
+          "source_name": "Upwork QA Engineer Cost Guide",
+          "source_url": "https://www.upwork.com/resources",
+          "publication_date": "2026-01-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived tier Low/Median/High cells anchored in published Upwork QA bands ($12–$20 manual, $20–$60 automation [$35/hr median], $60–$100+ lead)."
+        }
+      }
+    },
+    "GB_domestic": {
+      "country_code": "GB",
+      "country_label": "United Kingdom",
+      "segment": "domestic",
+      "segment_label": "Domestic (UK Contractor Market)",
+      "native_currency": "GBP",
+      "intentional_parity": true,
+      "parity_note": "UK domestic and international tables intentionally share native GBP contractor rates: UK Outside-IR35 contractors bill standard GBP market rates to both UK and international clients (billing FX translates only display currency if requested).",
+      "salary_disclaimer": "UK independent/Outside-IR35 contractor rates converted from published day rates (÷ 7.5 billable hrs/day); excludes PAYE employee salaries and never derived from USD FX.",
+      "tiers": {
+        "junior": { "label": "Junior (0–2 yrs)", "speed_factor": 1.2, "default_daily_hours": 6.0 },
+        "mid": { "label": "Intermediate (3–5 yrs)", "speed_factor": 1.0, "default_daily_hours": 6.5 },
+        "senior": { "label": "Senior (6+ yrs)", "speed_factor": 0.85, "default_daily_hours": 6.5 }
+      },
+      "roles": {
+        "frontend": {
+          "label": "Frontend Developer",
+          "junior": { "low": 38, "median": 45, "high": 53 },
+          "mid": { "low": 55, "median": 68, "high": 76 },
+          "senior": { "low": 75, "median": 83, "high": 95 },
+          "published_anchor": "ITJobsWatch UK Front-End contract median £507/day (25th–75th £430–£619/day; aggregate hourly median £70/hr).",
+          "source_name": "ITJobsWatch UK Front-End Contract Rates",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Converted at 7.5h/day from ITJobsWatch UK median £507/day (~£68/hr; 25th–75th £430–£619/day = £57–£83/hr) with derived junior/senior splits."
+        },
+        "backend": {
+          "label": "Backend Developer",
+          "junior": { "low": 40, "median": 48, "high": 55 },
+          "mid": { "low": 57, "median": 73, "high": 82 },
+          "senior": { "low": 78, "median": 85, "high": 100 },
+          "published_anchor": "ITJobsWatch UK Back-End contract median £550/day (25th–75th £425–£638/day).",
+          "source_name": "ITJobsWatch UK Back-End & YunoJuno Engineering",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Converted at 7.5h/day from ITJobsWatch UK Backend median £550/day (~£73/hr; 25th–75th £425–£638/day = £57–£85/hr) with derived junior/senior splits."
+        },
+        "full_stack": {
+          "label": "Full-Stack Developer",
+          "junior": { "low": 38, "median": 46, "high": 54 },
+          "mid": { "low": 56, "median": 70, "high": 80 },
+          "senior": { "low": 76, "median": 85, "high": 98 },
+          "published_anchor": "ITJobsWatch UK Full-Stack £525–£550/day (25th–75th £425–£638/day); YunoJuno mid £476/day, senior £604/day.",
+          "source_name": "ITJobsWatch UK & YunoJuno Contractor Report",
+          "source_url": "https://www.yunojuno.com/software-engineering-contractor-rates",
+          "publication_date": "2026-06-03",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Converted at 7.5h/day from ITJobsWatch Full-Stack (£525–£550/day, 25th–75th £425–£638/day) & YunoJuno (£476/day mid, £604/day senior)."
+        },
+        "ui_ux": {
+          "label": "UI/UX Designer",
+          "junior": { "low": 32, "median": 38, "high": 46 },
+          "mid": { "low": 48, "median": 56, "high": 65 },
+          "senior": { "low": 65, "median": 76, "high": 90 },
+          "published_anchor": "YunoJuno UX Contractor Report: £385–£423/day mid, £423–£443+ specialized UX.",
+          "source_name": "YunoJuno Freelancer & Contractor Rates Report (UX)",
+          "source_url": "https://www.yunojuno.com/software-engineering-contractor-rates",
+          "publication_date": "2025-02-06",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Converted at 7.5h/day from YunoJuno UK UX averages (£385–£423/day mid, £423–£443+ specialized UX) with derived junior/senior spreads."
+        },
+        "integration": {
+          "label": "Integration / API Specialist",
+          "junior": { "low": 40, "median": 48, "high": 55 },
+          "mid": { "low": 57, "median": 73, "high": 82 },
+          "senior": { "low": 78, "median": 85, "high": 100 },
+          "published_anchor": "Mapped at parity with UK Backend Developer contractor rate table.",
+          "source_name": "UK Backend / API Parity (Derived Assumption)",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived assumption mapped to UK Backend Developer contractor rate parity."
+        },
+        "qa": {
+          "label": "QA / Test Engineer",
+          "junior": { "low": 32, "median": 38, "high": 45 },
+          "mid": { "low": 50, "median": 60, "high": 70 },
+          "senior": { "low": 68, "median": 78, "high": 90 },
+          "published_anchor": "ITJobsWatch UK Contract QA aggregate hourly median £60.00/hr (£475–£525/day; 75th £588/day).",
+          "source_name": "ITJobsWatch UK Contract QA / Test Engineers",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Mid median (£60/hr) matches ITJobsWatch UK aggregate QA hourly median directly; Junior/Senior bands and Low/High spreads are derived from £475–£588/day quartiles (÷ 7.5h/day)."
+        }
+      }
+    },
+    "GB_international": {
+      "country_code": "GB",
+      "country_label": "United Kingdom",
+      "segment": "international",
+      "segment_label": "International Remote (UK Contractor — Intentional GBP Parity)",
+      "native_currency": "GBP",
+      "intentional_parity": true,
+      "parity_note": "Intentional parity with GB_domestic: UK independent/Outside-IR35 contractors benchmark against standard UK GBP day rates for both domestic and cross-border contracts. Billing FX translates only the final output currency when a foreign client requests USD, EUR, or INR.",
+      "salary_disclaimer": "UK contractors billing cross-border clients keep UK GBP baseline rates by design (not lowered to global race-to-the-bottom marketplaces); billing FX applies only if client requests non-GBP invoicing.",
+      "tiers": {
+        "junior": { "label": "Junior (0–2 yrs)", "speed_factor": 1.2, "default_daily_hours": 6.0 },
+        "mid": { "label": "Intermediate (3–5 yrs)", "speed_factor": 1.0, "default_daily_hours": 6.5 },
+        "senior": { "label": "Senior (6+ yrs)", "speed_factor": 0.85, "default_daily_hours": 6.5 }
+      },
+      "roles": {
+        "frontend": {
+          "label": "Frontend Developer",
+          "junior": { "low": 38, "median": 45, "high": 53 },
+          "mid": { "low": 55, "median": 68, "high": 76 },
+          "senior": { "low": 75, "median": 83, "high": 95 },
+          "published_anchor": "ITJobsWatch UK Front-End contract median £507/day (25th–75th £430–£619/day; aggregate hourly median £70/hr).",
+          "source_name": "ITJobsWatch UK Front-End Contract Rates",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Intentional GBP parity with UK Domestic (£/hr via ÷ 7.5h/day); billing currency conversion translates quote totals without altering UK rates."
+        },
+        "backend": {
+          "label": "Backend Developer",
+          "junior": { "low": 40, "median": 48, "high": 55 },
+          "mid": { "low": 57, "median": 73, "high": 82 },
+          "senior": { "low": 78, "median": 85, "high": 100 },
+          "published_anchor": "ITJobsWatch UK Back-End contract median £550/day (25th–75th £425–£638/day).",
+          "source_name": "ITJobsWatch UK Back-End Contract Rates",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Intentional GBP parity with UK Domestic (£/hr via ÷ 7.5h/day) regardless of client billing currency."
+        },
+        "full_stack": {
+          "label": "Full-Stack Developer",
+          "junior": { "low": 38, "median": 46, "high": 54 },
+          "mid": { "low": 56, "median": 70, "high": 80 },
+          "senior": { "low": 76, "median": 85, "high": 98 },
+          "published_anchor": "ITJobsWatch UK Full-Stack £525–£550/day; YunoJuno mid £476/day, senior £604/day.",
+          "source_name": "ITJobsWatch UK & YunoJuno Contractor Report",
+          "source_url": "https://www.yunojuno.com/software-engineering-contractor-rates",
+          "publication_date": "2026-06-03",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Intentional GBP parity with UK Domestic (£/hr via ÷ 7.5h/day)."
+        },
+        "ui_ux": {
+          "label": "UI/UX Designer",
+          "junior": { "low": 32, "median": 38, "high": 46 },
+          "mid": { "low": 48, "median": 56, "high": 65 },
+          "senior": { "low": 65, "median": 76, "high": 90 },
+          "published_anchor": "YunoJuno UX Contractor Report: £385–£423/day mid.",
+          "source_name": "YunoJuno Freelancer & Contractor Rates Report (UX)",
+          "source_url": "https://www.yunojuno.com/software-engineering-contractor-rates",
+          "publication_date": "2025-02-06",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Intentional GBP parity with UK Domestic UX benchmark (£/hr via ÷ 7.5h/day)."
+        },
+        "integration": {
+          "label": "Integration / API Specialist",
+          "junior": { "low": 40, "median": 48, "high": 55 },
+          "mid": { "low": 57, "median": 73, "high": 82 },
+          "senior": { "low": 78, "median": 85, "high": 100 },
+          "published_anchor": "Mapped at parity with UK Backend Developer contractor rate table.",
+          "source_name": "UK Backend / API Parity (Derived Assumption)",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Derived assumption mapped to UK Backend parity."
+        },
+        "qa": {
+          "label": "QA / Test Engineer",
+          "junior": { "low": 32, "median": 38, "high": 45 },
+          "mid": { "low": 50, "median": 60, "high": 70 },
+          "senior": { "low": 68, "median": 78, "high": 90 },
+          "published_anchor": "ITJobsWatch UK Contract QA aggregate hourly median £60.00/hr (£475–£525/day; 75th £588/day).",
+          "source_name": "ITJobsWatch UK Contract QA / Test Engineers",
+          "source_url": "https://www.itjobswatch.co.uk",
+          "publication_date": "2026-06-01",
+          "last_verified_date": "2026-12-19",
+          "data_basis": "derived_assumption",
+          "is_derived": true,
+          "methodology_note": "Intentional GBP parity with UK Domestic QA; mid median (£60/hr) matches published aggregate median while junior/senior bands & quartiles are derived via ÷ 7.5h/day."
+        }
+      }
+    }
+  }
+}

@@ -16,6 +16,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings
+from app.services.feasibility import COMPLEXITY_HOUR_BOUNDS
 
 logger = logging.getLogger("scopepilot.llm")
 
@@ -26,8 +27,6 @@ PROVIDER_ENDPOINTS = {
 
 VAGUE_PHRASES = (
     "modern",
-    "simple",
-    "clean",
     "nice",
     "like the usual",
     "like usual",
@@ -37,9 +36,6 @@ VAGUE_PHRASES = (
     "scalable",
     "etc",
     "and more",
-    "dashboard",
-    "admin panel",
-    "analytics",
 )
 
 
@@ -148,26 +144,38 @@ def verify_quote_in_source(quote: str, raw_text: str) -> bool:
 
 
 def _default_effort_breakdown(base_hours: float, dep_buffer: float, category: str) -> Dict[str, float]:
-    if category in ("constraint", "non_functional"):
+    if category in ("constraint", "non_functional", "dependency"):
         return {
-            "frontend": round(base_hours * 0.25, 1),
-            "backend": round(base_hours * 0.45, 1),
-            "database": round(base_hours * 0.1, 1),
+            "ui_ux": round(base_hours * 0.05, 1),
+            "frontend": round(base_hours * 0.20, 1),
+            "backend": round(base_hours * 0.55, 1),
+            "database": round(base_hours * 0.20, 1),
             "integration": round(dep_buffer, 1),
             "testing": round(base_hours * 0.15, 1),
-            "documentation": round(base_hours * 0.05, 1),
+            "documentation": round(max(0.5, base_hours * 0.05), 1),
         }
     return {
-        "frontend": round(base_hours * 0.4, 1),
-        "backend": round(base_hours * 0.4, 1),
-        "database": round(base_hours * 0.2, 1),
+        "ui_ux": round(base_hours * 0.15, 1),
+        "frontend": round(base_hours * 0.35, 1),
+        "backend": round(base_hours * 0.35, 1),
+        "database": round(base_hours * 0.15, 1),
         "integration": round(dep_buffer, 1),
         "testing": round((base_hours + dep_buffer) * 0.15, 1),
         "documentation": round(max(0.5, base_hours * 0.05), 1),
     }
 
 
-def enforce_conservative_classification(item: Dict[str, Any], raw_text: str, idx: int = 0) -> Dict[str, Any]:
+def _bound_hours_for_complexity(base_hours: float, complexity: str) -> float:
+    low_b, high_b = COMPLEXITY_HOUR_BOUNDS.get(complexity, (4.0, 24.0))
+    return round(max(low_b, min(high_b, base_hours)), 1)
+
+
+def enforce_conservative_classification(
+    item: Dict[str, Any],
+    raw_text: str,
+    idx: int = 0,
+    clamp_hours: bool = True,
+) -> Dict[str, Any]:
     """Never silently promote vague or ungrounded assumptions into confirmed requirements."""
     quote_verified = verify_quote_in_source(item.get("quote", ""), raw_text)
     status = item.get("status", "unclear")
@@ -195,7 +203,10 @@ def enforce_conservative_classification(item: Dict[str, Any], raw_text: str, idx
         confidence = min(float(item.get("confidence", 0.45)), 0.55)
 
     base_hours = max(1.0, float(item.get("base_hours", 8.0)))
-    dep_buffer = max(0.0, float(item.get("dep_buffer", 2.0)))
+    complexity = item.get("complexity") or ("high" if base_hours >= 18 else ("low" if base_hours <= 6 else "medium"))
+    if clamp_hours:
+        base_hours = _bound_hours_for_complexity(base_hours, complexity)
+    dep_buffer = max(0.0, min(16.0, float(item.get("dep_buffer", 2.0))))
     category = item.get("category", "functional")
     breakdown = item.get("effort_breakdown")
     if not isinstance(breakdown, dict) or sum(float(v or 0) for v in breakdown.values()) <= 0:
@@ -206,7 +217,9 @@ def enforce_conservative_classification(item: Dict[str, Any], raw_text: str, idx
     item["status"] = status
     item["evidence_strength"] = evidence_strength
     item["confidence"] = round(confidence, 2)
-    item["complexity"] = item.get("complexity") or ("high" if base_hours >= 18 else ("low" if base_hours <= 6 else "medium"))
+    item["complexity"] = complexity
+    item["base_hours"] = base_hours
+    item["dep_buffer"] = dep_buffer
     item["effort_breakdown"] = breakdown
     item["dependencies"] = [str(d).strip() for d in (item.get("dependencies") or []) if str(d).strip()]
     if not item.get("clarification_question"):
@@ -468,10 +481,12 @@ async def extract_requirements(
             "    }\n"
             "  ]\n"
             "}\n"
-            "Strict Evidence Rules:\n"
-            "1. Never invent a quote or convert vague terms ('modern', 'simple', 'dashboard', 'real-time', 'like usual') into 'confirmed'. Mark them 'unclear'.\n"
-            "2. Include 1-2 essential unmentioned items (e.g. hosting/domain, assets, QA/legal pages, auth/roles) marked 'missing' with quote 'Not mentioned in client message'.\n"
-            "3. Every non-missing item MUST cite an exact verbatim substring from the client text."
+            "Strict Evidence & Scope Rules:\n"
+            "1. Extract ONLY what the client actually requested or implied. Do NOT invent unrequested enterprise modules (e.g. do NOT add multi-property, ERP, housekeeping, loyalty, or analytics unless explicitly mentioned).\n"
+            "2. Never invent a quote or convert vague terms ('modern', 'simple', 'dashboard', 'real-time', 'like usual') into 'confirmed'. Mark them 'unclear'.\n"
+            "3. Keep base_hours realistic for the feature complexity (Low: 4-10h, Medium: 8-18h, High: 14-30h, Very High: 24-48h) and do NOT add project-wide QA/deployment padding into feature hours.\n"
+            "4. Include 1-2 essential unmentioned items (e.g. hosting/domain, auth/roles) marked 'missing' with quote 'Not mentioned in client message'.\n"
+            "5. Every non-missing item MUST cite an exact verbatim substring from the client text."
         )
         user_prompt = (
             f"Client: {client_name}\n"
@@ -525,7 +540,7 @@ def heuristic_extract_requirements(
     project_context: str,
     raw_text: str,
 ) -> Dict[str, Any]:
-    """Transparent rule-based parser used only when server LLM key is not configured."""
+    """Scope-aware deterministic parser used only when server LLM key is not configured."""
     lower = raw_text.lower()
     items: List[Dict[str, Any]] = []
 
@@ -539,53 +554,188 @@ def heuristic_extract_requirements(
                     return f'"{snippet[:140]}"'
         return "Not mentioned in client message"
 
+    # Match strictly against features actually mentioned by the client (no unrequested inflation!)
     patterns = [
         {
-            "keys": ["e-commerce", "ecommerce", "store", "shop", "catalog", "website", "portal", "landing", "ui"],
-            "title": "Core Frontend UI & Primary Pages",
+            "keys": ["room management", "rooms", "room catalog", "inventory listing", "product catalog", "storefront", "e-commerce", "ecommerce", "website ui", "landing"],
+            "title": "Core Catalog / Room & Listing Management",
             "category": "deliverable",
             "complexity": "medium",
-            "base_hours": 16,
-            "dep_buffer": 4,
+            "base_hours": 10,
+            "dep_buffer": 1,
             "deps": [],
-            "dep_note": "Responsive layout, navigation, and mobile breakpoints require design/content clarity.",
-            "question": "How many pages/views are needed and are brand assets (logo, copy, images) already prepared?",
+            "dep_note": "Listing CRUD, categories/statuses, and responsive frontend views.",
+            "question": "What exact fields/attributes are needed per listing (e.g., pricing tiers, variants, photos)?",
             "priority": "high",
         },
         {
-            "keys": ["payment", "upi", "stripe", "razorpay", "checkout", "card", "billing", "subscription"],
-            "title": "Payment Gateway & Webhook Integration",
-            "category": "integration",
-            "complexity": "high",
+            "keys": ["booking", "reservation", "appointment", "slot", "check-in", "check-out", "calendar"],
+            "title": "Booking & Reservation Management",
+            "category": "functional",
+            "complexity": "medium",
             "base_hours": 12,
-            "dep_buffer": 4,
+            "dep_buffer": 2,
             "deps": [],
-            "dep_note": "Requires merchant KYC approval, payment webhook verification, and failure/refund handling.",
-            "question": "Which payment provider (Razorpay/Stripe) will be used and is merchant KYC already approved?",
+            "dep_note": "Date availability checks, booking creation, status updates, and conflict prevention.",
+            "question": "What cancellation, availability conflict, or approval rules apply to bookings?",
             "priority": "high",
         },
         {
-            "keys": ["admin", "dashboard", "inventory", "crm", "manage"],
+            "keys": ["customer record", "guest record", "guest profile", "customer profile", "guests", "customers", "patient record"],
+            "title": "Customer / Guest Records",
+            "category": "functional",
+            "complexity": "low",
+            "base_hours": 6,
+            "dep_buffer": 1,
+            "deps": [],
+            "dep_note": "Searchable customer/guest profiles linked to historical bookings/orders.",
+            "question": "Which customer contact or ID details must be captured and searchable?",
+            "priority": "medium",
+        },
+        {
+            "keys": ["simple admin", "basic admin"],
+            "title": "Simple Admin Overview Dashboard",
+            "category": "functional",
+            "complexity": "low",
+            "base_hours": 8,
+            "dep_buffer": 1,
+            "deps": [],
+            "dep_note": "Single-role admin panel to manage records and view daily activity.",
+            "question": "Confirm that a single admin role covers all v1 management tasks.",
+            "priority": "medium",
+        },
+        {
+            "keys": ["admin panel", "admin dashboard", "backoffice", "back office"],
+            "skip_if": ["simple admin", "basic admin"],
             "title": "Admin Management Dashboard",
             "category": "functional",
             "complexity": "high",
-            "base_hours": 16,
-            "dep_buffer": 4,
+            "base_hours": 14,
+            "dep_buffer": 2,
             "deps": [],
-            "dep_note": "Admin permissions, CRUD actions, exports, and reporting metrics need explicit definition.",
+            "dep_note": "Admin CRUD actions, status controls, and data views require explicit role definitions.",
             "question": "What exact actions and metrics must admins view or manage in the dashboard?",
             "priority": "high",
         },
         {
-            "keys": ["login", "auth", "signup", "multi-tenant", "role", "invite", "user account"],
-            "title": "Authentication & Role Access Control",
+            "keys": ["payment", "upi", "stripe", "razorpay", "paypal", "checkout", "card", "billing", "subscription"],
+            "title": "Payment Gateway & Webhook Integration",
+            "category": "integration",
+            "complexity": "high",
+            "base_hours": 12,
+            "dep_buffer": 3,
+            "deps": [],
+            "dep_note": "Requires merchant KYC approval, payment webhook verification, and refund/failure handling.",
+            "question": "Which payment provider (Razorpay/Stripe) will be used and is merchant KYC already approved?",
+            "priority": "high",
+        },
+        {
+            "keys": ["staff management", "staff scheduling", "employee", "shift"],
+            "title": "Staff Management & Shift Assignments",
             "category": "functional",
             "complexity": "medium",
-            "base_hours": 14,
-            "dep_buffer": 4,
+            "base_hours": 12,
+            "dep_buffer": 2,
             "deps": [],
-            "dep_note": "Password reset flows, session security, and role boundaries must be specified.",
-            "question": "Which user roles are needed and is email/password sufficient or is OAuth/SSO required?",
+            "dep_note": "Staff directory, role assignments, and schedule tracking.",
+            "question": "Do staff members log in separately or are shifts managed only by the admin?",
+            "priority": "medium",
+        },
+        {
+            "keys": ["housekeeping", "room status", "maintenance task", "cleaning"],
+            "title": "Housekeeping & Room Status Tracking",
+            "category": "functional",
+            "complexity": "medium",
+            "base_hours": 10,
+            "dep_buffer": 1,
+            "deps": [],
+            "dep_note": "Task queue connecting room state transitions (dirty/clean/inspected) to bookings.",
+            "question": "Should housekeeping staff have a mobile view to mark rooms cleaned in real time?",
+            "priority": "medium",
+        },
+        {
+            "keys": ["reporting", "reports", "revenue summary", "occupancy report", "csv export"],
+            "skip_if": ["advanced analytics", "bi dashboard", "predictive analytics"],
+            "title": "Operational Reporting & Export",
+            "category": "functional",
+            "complexity": "medium",
+            "base_hours": 10,
+            "dep_buffer": 1,
+            "deps": [],
+            "dep_note": "Date-filtered summary metrics and downloadable CSV/PDF reports.",
+            "question": "Which specific metrics and export formats (CSV/PDF) are needed in v1 reports?",
+            "priority": "medium",
+        },
+        {
+            "keys": ["advanced analytics", "bi dashboard", "predictive analytics", "forecasting"],
+            "title": "Advanced Analytics & Forecasting Engine",
+            "category": "functional",
+            "complexity": "high",
+            "base_hours": 20,
+            "dep_buffer": 3,
+            "deps": [],
+            "dep_note": "Aggregation pipelines, multi-dimension KPI visualizations, and trend reporting.",
+            "question": "Which KPIs, comparison periods, and data aggregation granularities are required?",
+            "priority": "high",
+        },
+        {
+            "keys": ["multi-property", "multi property", "multi-tenant", "multiple properties", "chains", "branches"],
+            "title": "Multi-Property / Multi-Tenant Architecture",
+            "category": "functional",
+            "complexity": "very_high",
+            "base_hours": 32,
+            "dep_buffer": 6,
+            "deps": [],
+            "dep_note": "Tenant data isolation, property switching, shared vs. property-level pricing and configuration.",
+            "question": "Should properties share unified guest histories or stay strictly isolated per branch?",
+            "priority": "high",
+        },
+        {
+            "keys": ["complex access control", "rbac", "granular permission", "audit log", "role-based", "multi-role"],
+            "title": "Complex Role-Based Access Control (RBAC) & Audit Trail",
+            "category": "non_functional",
+            "complexity": "high",
+            "base_hours": 16,
+            "dep_buffer": 3,
+            "deps": [],
+            "dep_note": "Permission matrix enforcement across endpoints and immutable audit logs.",
+            "question": "Please list all distinct user roles and their exact read/write/approval permissions.",
+            "priority": "high",
+        },
+        {
+            "keys": ["third-party integration", "third party integration", "ota", "channel manager", "erp", "salesforce", "quickbooks", "pms sync"],
+            "title": "Third-Party External System Integrations (OTA/ERP)",
+            "category": "integration",
+            "complexity": "very_high",
+            "base_hours": 24,
+            "dep_buffer": 6,
+            "deps": [],
+            "dep_note": "Bi-directional webhook/API sync, rate-limit retries, and external credential management.",
+            "question": "Which exact third-party systems (with sandbox API documentation) must be integrated in v1?",
+            "priority": "high",
+        },
+        {
+            "keys": ["automation", "automated workflow", "rule engine", "scheduled job", "dynamic pricing"],
+            "title": "Workflow & Rule Automation Engine",
+            "category": "functional",
+            "complexity": "high",
+            "base_hours": 16,
+            "dep_buffer": 3,
+            "deps": [],
+            "dep_note": "Background worker jobs, trigger rules, and failure alerting.",
+            "question": "What exact trigger events and automated actions must run without manual approval?",
+            "priority": "medium",
+        },
+        {
+            "keys": ["login", "auth", "signup", "user account"],
+            "title": "Authentication & Session Management",
+            "category": "functional",
+            "complexity": "medium",
+            "base_hours": 10,
+            "dep_buffer": 2,
+            "deps": [],
+            "dep_note": "Secure login, password reset, and session protection.",
+            "question": "Is email/password login sufficient or is Google/SSO required?",
             "priority": "medium",
         },
         {
@@ -593,23 +743,23 @@ def heuristic_extract_requirements(
             "title": "Automated Client Notifications",
             "category": "integration",
             "complexity": "low",
-            "base_hours": 8,
-            "dep_buffer": 3,
+            "base_hours": 7,
+            "dep_buffer": 2,
             "deps": [],
             "dep_note": "Third-party messaging templates and sender domain verification add external lead time.",
             "question": "Which trigger events require notifications and who covers third-party messaging API fees?",
             "priority": "medium",
         },
         {
-            "keys": ["tracking", "booking", "calendar", "slot", "csv", "upload", "ai", "analytics", "search", "real-time"],
-            "title": "Core Workflow & Data Processing Logic",
+            "keys": ["real-time", "realtime", "order tracking", "live tracking", "websocket"],
+            "title": "Real-Time Status & Live Tracking Updates",
             "category": "functional",
             "complexity": "high",
             "base_hours": 14,
-            "dep_buffer": 4,
+            "dep_buffer": 3,
             "deps": [],
-            "dep_note": "Edge cases, validation rules, and third-party API sync rules are currently unspecified.",
-            "question": "What are the exact inputs, edge-case rules, and expected outputs for this core workflow?",
+            "dep_note": "Requires defining polling vs. WebSocket latency SLA and status event triggers.",
+            "question": "Does live tracking require sub-second WebSockets or 15–30 second status updates?",
             "priority": "high",
         },
         {
@@ -617,8 +767,8 @@ def heuristic_extract_requirements(
             "title": "Mobile Application Delivery",
             "category": "deliverable",
             "complexity": "very_high",
-            "base_hours": 48,
-            "dep_buffer": 8,
+            "base_hours": 40,
+            "dep_buffer": 6,
             "deps": [],
             "dep_note": "App Store / Play Store review timelines, push certificates, and platform parity must be confirmed.",
             "question": "Are both iOS and Android required for v1, and do you have Apple/Google developer accounts?",
@@ -627,9 +777,15 @@ def heuristic_extract_requirements(
     ]
 
     for pat in patterns:
+        if pat.get("skip_if") and any(sk in lower for sk in pat["skip_if"]):
+            continue
         if any(k in lower for k in pat["keys"]):
             quote = find_quote(pat["keys"])
-            has_vague = any(v in raw_text.lower() for v in VAGUE_PHRASES)
+            quote_low = quote.lower()
+            has_vague = any(v in quote_low for v in VAGUE_PHRASES) or (
+                pat["keys"] == ["admin panel", "admin dashboard", "backoffice", "back office"]
+                and not any(p in lower for p in ("rbac", "role", "permission", "refund", "inventory"))
+            )
             status = "unclear" if (has_vague or quote == "Not mentioned in client message") else "confirmed"
             items.append(
                 enforce_conservative_classification(
@@ -657,17 +813,17 @@ def heuristic_extract_requirements(
         items.append(
             enforce_conservative_classification(
                 {
-                    "title": "Primary Application Deliverable",
-                    "description": "Core functionality requested by client.",
+                    "title": "Core Application Scope (Requires Breakdown)",
+                    "description": "Broad project request without itemized deliverables; preliminary MVP placeholder only.",
                     "category": "functional",
                     "complexity": "medium",
                     "quote": f'"{first_sentence}"',
                     "status": "unclear",
-                    "base_hours": 16,
-                    "dep_buffer": 4,
+                    "base_hours": 14,
+                    "dep_buffer": 2,
                     "dependencies": [],
-                    "dependency_note": "Detailed user flows and acceptance criteria need breakdown.",
-                    "clarification_question": "Can you share a bulleted list of the exact screens and user actions required for v1?",
+                    "dependency_note": "Exact modules, screens, and integrations must be confirmed before quoting fixed price.",
+                    "clarification_question": "Can you share the exact modules and user workflows required for v1 (MVP vs. later phases)?",
                     "clarification_priority": "high",
                 },
                 raw_text,
@@ -685,8 +841,8 @@ def heuristic_extract_requirements(
                     "complexity": "low",
                     "quote": "Not mentioned in client message",
                     "status": "missing",
-                    "base_hours": 5,
-                    "dep_buffer": 2,
+                    "base_hours": 3,
+                    "dep_buffer": 1,
                     "dependencies": [],
                     "dependency_note": "Production release requires cloud hosting account ownership and DNS access.",
                     "clarification_question": "Who owns and pays for domain, cloud hosting, and third-party API accounts?",
@@ -707,7 +863,7 @@ def heuristic_extract_requirements(
                     "complexity": "low",
                     "quote": "Not mentioned in client message",
                     "status": "missing",
-                    "base_hours": 4,
+                    "base_hours": 3,
                     "dep_buffer": 1,
                     "dependencies": [],
                     "dependency_note": "Baseline security, error handling, and browser support need sign-off.",

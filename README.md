@@ -472,7 +472,6 @@ All 5 frontend JavaScript files passed `node --check` (exit code 0), and FastAPI
 
 ## 16. License & Acknowledgements
 
-- **License:** No `LICENSE` file is currently present in the repository root. Contact **Team BuildX** before redistributing or deploying commercially until an explicit open-source or proprietary license is added.
+- **License:** No `LICENSE` file is currently present in the repository root.
 - **Acknowledgements:**
-  - Built for the **TryHackingMe Hackathon (Round 3)**.
   - Powered by [FastAPI](https://fastapi.tiangolo.com/), [SQLAlchemy](https://www.sqlalchemy.org/), [Alembic](https://alembic.sqlalchemy.org/), [Pydantic](https://docs.pydantic.dev/), [HTTPX](https://www.python-httpx.org/), [Tailwind CSS](https://tailwindcss.com/), and [Groq](https://groq.com/) (`openai/gpt-oss-120b` & `openai/gpt-oss-20b`).

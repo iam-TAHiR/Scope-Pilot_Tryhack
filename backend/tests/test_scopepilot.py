@@ -317,7 +317,7 @@ def test_live_llm_model_404_fallback_quote_guardrail_and_error_handling(test_env
     settings.llm_provider = "groq"
     settings.llm_api_key = "gsk_mocked_server_side_test_key"
     settings.llm_model = "deprecated-model-404"
-    settings.llm_fallback_models = "llama-3.3-70b-versatile,llama-3.1-8b-instant"
+    settings.llm_fallback_models = "openai/gpt-oss-120b,openai/gpt-oss-20b"
 
     headers = _register_and_headers(client, "llm@example.com")
     proj = client.post(
@@ -376,9 +376,11 @@ def test_live_llm_model_404_fallback_quote_guardrail_and_error_handling(test_env
     }
 
     calls = []
+    captured_requests = []
 
     async def fake_post_404_then_ok(self, url, headers=None, json=None):
         calls.append(json["model"])
+        captured_requests.append({"url": url, "json": json})
         if json["model"] == "deprecated-model-404":
             return httpx.Response(
                 404,
@@ -391,8 +393,10 @@ def test_live_llm_model_404_fallback_quote_guardrail_and_error_handling(test_env
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_404_then_ok)
     analyzed = client.post(f"/api/projects/{pid}/analyze", headers=headers).json()
-    assert calls == ["deprecated-model-404", "llama-3.3-70b-versatile"]
-    assert analyzed["extraction_source"] == "Live AI (groq/llama-3.3-70b-versatile)"
+    assert calls == ["deprecated-model-404", "openai/gpt-oss-120b"]
+    assert analyzed["extraction_source"] == "Live AI (groq/openai/gpt-oss-120b)"
+    assert captured_requests[0]["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert captured_requests[0]["json"]["response_format"] == {"type": "json_object"}
 
     slot_req = next(r for r in analyzed["requirements"] if r["title"] == "Slot Booking Calendar")
     hallucinated_req = next(r for r in analyzed["requirements"] if r["title"] == "Hallucinated Mobile App")
@@ -424,3 +428,29 @@ def test_live_llm_model_404_fallback_quote_guardrail_and_error_handling(test_env
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post_bad_json)
     bad_json_res = client.post(f"/api/projects/{pid}/analyze", headers=headers)
     assert bad_json_res.status_code == 502
+
+
+def test_groq_defaults_and_env_overrides(monkeypatch):
+    from app.config import Settings
+
+    for var in ("LLM_PROVIDER", "LLM_MODEL", "LLM_FALLBACK_MODELS", "LLM_TIMEOUT_SECONDS"):
+        monkeypatch.delenv(var, raising=False)
+
+    default_settings = Settings(_env_file=None)
+    assert default_settings.llm_provider == "groq"
+    assert default_settings.llm_model == "openai/gpt-oss-120b"
+    assert default_settings.llm_fallback_models == "openai/gpt-oss-20b"
+    assert default_settings.llm_timeout_seconds == 25
+    assert default_settings.llm_candidate_models == ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "openai/gpt-oss-120b")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "40")
+
+    overridden = Settings(_env_file=None)
+    assert overridden.llm_provider == "groq"
+    assert overridden.llm_model == "openai/gpt-oss-20b"
+    assert overridden.llm_fallback_models == "openai/gpt-oss-120b"
+    assert overridden.llm_timeout_seconds == 40
+    assert overridden.llm_candidate_models == ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]

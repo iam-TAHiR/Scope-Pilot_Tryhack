@@ -29,8 +29,8 @@ class Settings(BaseSettings):
     # Server-side LLM configuration (never exposed to browser)
     llm_provider: str = "groq"  # groq | openai | custom | disabled
     llm_api_key: str = ""
-    llm_model: str = "llama-3.3-70b-versatile"
-    llm_fallback_models: str = "llama-3.3-70b-versatile,llama-3.1-8b-instant,openai/gpt-oss-120b"
+    llm_model: str = "openai/gpt-oss-120b"
+    llm_fallback_models: str = "openai/gpt-oss-20b"
     llm_base_url: str = ""
     llm_timeout_seconds: int = 25
 
@@ -78,7 +78,7 @@ class Settings(BaseSettings):
                 m_clean = m.strip()
                 if m_clean and m_clean not in candidates:
                     candidates.append(m_clean)
-        return candidates or ["llama-3.3-70b-versatile"]
+        return candidates or ["openai/gpt-oss-120b"]
 
     def validate_production_readiness(self) -> None:
         """Fail fast in production if insecure defaults or ephemeral SQLite are configured."""

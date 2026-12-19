@@ -23,7 +23,9 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_MODEL
-        value: llama-3.3-70b-versatile
+        value: openai/gpt-oss-120b
+      - key: LLM_FALLBACK_MODELS
+        value: openai/gpt-oss-20b
       - key: LLM_TIMEOUT_SECONDS
         value: "25"
       - key: ENABLE_DEMO_ACCOUNT

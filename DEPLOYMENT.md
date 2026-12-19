@@ -63,7 +63,8 @@ git push -u origin main
 | `CORS_ORIGINS` | `https://your-site.netlify.app` | Update once Netlify gives you your site URL |
 | `LLM_PROVIDER` | `groq` | Or `openai` |
 | `LLM_API_KEY` | *(Your fresh Groq `gsk_...` or OpenAI `sk-...` key)* | Revoke any old keys and generate a fresh one |
-| `LLM_MODEL` | `llama-3.3-70b-versatile` | Or `gpt-4o-mini` if `LLM_PROVIDER=openai` |
+| `LLM_MODEL` | `openai/gpt-oss-120b` | Or `gpt-4o-mini` if `LLM_PROVIDER=openai` |
+| `LLM_FALLBACK_MODELS` | `openai/gpt-oss-20b` | Fallback model(s) on 404 / model unavailability |
 | `LLM_TIMEOUT_SECONDS` | `25` | HTTP timeout for LLM calls |
 | `ENABLE_DEMO_ACCOUNT` | `true` | Allows 1-click Evaluator Sandbox sign-in |
 
@@ -102,7 +103,7 @@ git push -u origin main
 ## 4. Verify the Public Website End-to-End
 
 1. Open `https://<your-site>.netlify.app/health` — verify it proxies to Render and returns `{"status":"ok","database":"connected","llm_configured":true}`.
-2. Open `https://<your-site>.netlify.app/` — verify the header badge shows `Server AI: groq (llama-3.3-70b-versatile)` (not Heuristic Fallback).
+2. Open `https://<your-site>.netlify.app/` — verify the analyzer reports live AI readiness (not Heuristic Fallback) when `/health` shows `llm_configured: true`.
 3. Test **Register** or **1-Click Demo Sandbox Login**.
 4. Create a project -> click **Save & Extract Requirements** -> verify quote-grounded requirements appear from the live LLM.
 5. Enter a clarification answer -> adjust Reality Simulator -> edit & export Brief (`.md` / `.json` / Print) -> **Lock & Approve Scope Baseline** -> test **Scope Change Guardian** -> approve a change request to create Baseline v2.
